@@ -14,7 +14,9 @@ import {
   useAuthorizeOffboardingRevocation,
   useSubmitOffboardingSettlement,
 } from "@/api/offboardingApi";
-import OffboardingCaseActionModal from "./OffboardingCaseActionModal";
+import OffboardingCaseActionModal, {
+  type OffboardingCaseActionType,
+} from "./OffboardingCaseActionModal";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
 
@@ -65,7 +67,8 @@ export default function OffboardingStepperCard({
   allCases,
   onSelectCase,
 }: OffboardingStepperCardProps) {
-  const [isAcceptModalOpen, setIsAcceptModalOpen] = useState(false);
+  const [modalAction, setModalAction] =
+    useState<OffboardingCaseActionType | null>(null);
 
   const acceptCase = useAcceptOffboardingCase();
   const submitSettlement = useSubmitOffboardingSettlement();
@@ -95,18 +98,26 @@ export default function OffboardingStepperCard({
   const canProcessSettlement =
     !isTerminal && activeCase.settlementStatus !== "approved";
 
-  const handleConfirmAccept = async (notes?: string) => {
-    if (!activeCase.id) {
-      toast.error("Cannot accept: case ID is missing");
+  const handleConfirmModalAction = async (notes?: string) => {
+    if (!activeCase.id || !modalAction) {
+      toast.error("Cannot proceed: case ID is missing");
       return;
     }
     try {
-      await acceptCase.mutateAsync({
-        id: activeCase.id,
-        ...(notes ? { notes } : {}),
-      });
-      toast.success(`Offboarding notice accepted for ${activeCase.employee}`);
-      setIsAcceptModalOpen(false);
+      if (modalAction === "accept") {
+        await acceptCase.mutateAsync({
+          id: activeCase.id,
+          ...(notes ? { notes } : {}),
+        });
+        toast.success(`Offboarding notice accepted for ${activeCase.employee}`);
+      } else if (modalAction === "approve_settlement") {
+        await approveSettlement.mutateAsync({
+          caseId: activeCase.id,
+          ...(notes ? { notes } : {}),
+        });
+        toast.success(`Final settlement approved for ${activeCase.employee}`);
+      }
+      setModalAction(null);
     } catch (error) {
       toast.error(extract_message(error));
     }
@@ -134,14 +145,13 @@ export default function OffboardingStepperCard({
       toast.error("Cannot process settlement: case ID is missing");
       return;
     }
+    if (activeCase.settlementStatus === "submitted") {
+      setModalAction("approve_settlement");
+      return;
+    }
     try {
-      if (activeCase.settlementStatus === "submitted") {
-        await approveSettlement.mutateAsync({ caseId: activeCase.id });
-        toast.success(`Final settlement approved for ${activeCase.employee}`);
-      } else {
-        await submitSettlement.mutateAsync(activeCase.id);
-        toast.success(`Final settlement submitted for ${activeCase.employee}`);
-      }
+      await submitSettlement.mutateAsync(activeCase.id);
+      toast.success(`Final settlement submitted for ${activeCase.employee}`);
     } catch (error) {
       toast.error(extract_message(error));
     }
@@ -225,7 +235,7 @@ export default function OffboardingStepperCard({
           {canAcceptNotice && (
             <button
               type="button"
-              onClick={() => setIsAcceptModalOpen(true)}
+              onClick={() => setModalAction("accept")}
               disabled={acceptCase.isPending}
               className="btn btn-sm bg-primary text-white hover:bg-primary/90 rounded-xl px-3.5 gap-1.5 shadow-sm shadow-primary/20"
             >
@@ -342,12 +352,12 @@ export default function OffboardingStepperCard({
       </div>
 
       <OffboardingCaseActionModal
-        isOpen={isAcceptModalOpen}
-        onClose={() => setIsAcceptModalOpen(false)}
-        action="accept"
+        isOpen={Boolean(modalAction)}
+        onClose={() => setModalAction(null)}
+        action={modalAction}
         targetCase={activeCase}
-        onConfirm={handleConfirmAccept}
-        isPending={acceptCase.isPending}
+        onConfirm={handleConfirmModalAction}
+        isPending={acceptCase.isPending || approveSettlement.isPending}
       />
     </div>
   );
