@@ -17,6 +17,7 @@ export type LeaveStatus =
 
 export interface LeaveRequest {
   id: string;
+  employeeId?: string;
   emp: string;
   type: LeaveType;
   from: string;

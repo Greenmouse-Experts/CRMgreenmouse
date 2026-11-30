@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import PageHeader from "@/components/Headers/PageHeader";
 import LeaveStats from "./-components/LeaveStats";
@@ -16,6 +16,8 @@ import {
   useDecideLeaveRequest,
   useLeaveRequests,
 } from "@/api/leaveApi";
+import { useEmployees } from "@/api/employeesApi";
+import { employeeDisplayName } from "@/routes/hr/onboarding/-components/mappers";
 import { extract_message } from "@/helpers/errors";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -33,10 +35,36 @@ function RouteComponent() {
     useState<LeaveTypeSummary | null>(null);
 
   const requestsQuery = useLeaveRequests();
+  const employeesQuery = useEmployees();
   const createLeaveRequest = useCreateLeaveRequest();
   const decideLeaveRequest = useDecideLeaveRequest();
 
-  const requests = requestsQuery.data ?? [];
+  const employeeNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const emp of employeesQuery.data ?? []) {
+      map[emp.id] = employeeDisplayName(emp);
+    }
+    return map;
+  }, [employeesQuery.data]);
+
+  const requests = useMemo(() => {
+    const raw = requestsQuery.data ?? [];
+    return raw.map((req) => ({
+      ...req,
+      emp:
+        req.emp && req.emp !== "—"
+          ? (employeeNameMap[req.emp] ?? req.emp)
+          : req.employeeId
+            ? (employeeNameMap[req.employeeId] ?? req.emp)
+            : req.emp,
+      cover:
+        req.coverId && employeeNameMap[req.coverId]
+          ? employeeNameMap[req.coverId]
+          : req.cover
+            ? (employeeNameMap[req.cover] ?? req.cover)
+            : undefined,
+    }));
+  }, [requestsQuery.data, employeeNameMap]);
 
   const handleCreateRequest = async (newRequest: LeaveRequest) => {
     await createLeaveRequest.mutateAsync({

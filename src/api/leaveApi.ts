@@ -174,22 +174,40 @@ export const mapBackendLeaveType = (raw: any): LeaveTypeSummary => {
   };
 };
 
+const extractPersonName = (person: any): string | undefined => {
+  if (!person || typeof person !== "object") return undefined;
+  const full =
+    person?.name ??
+    person?.fullName ??
+    [person?.firstName, person?.middleName, person?.lastName]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+  return full || undefined;
+};
+
 export const mapBackendLeaveRequest = (raw: any): LeaveRequest => {
   const startDate = raw?.startDate ?? raw?.start_date ?? raw?.start;
   const endDate = raw?.endDate ?? raw?.end_date ?? raw?.end;
   const isHalfDay = Boolean(
     raw?.isHalfDay ?? raw?.isHalf ?? raw?.halfDay ?? raw?.is_half_day,
   );
+  const rawEmployeeId = raw?.employeeId ?? raw?.employee?.id;
+  const resolvedEmpName =
+    raw?.name ??
+    raw?.employeeName ??
+    raw?.requestedByName ??
+    extractPersonName(raw?.employee) ??
+    raw?.staffName;
+  const resolvedCoverName =
+    raw?.coveringEmployeeName ??
+    extractPersonName(raw?.coveringEmployee) ??
+    (raw?.coveringEmployeeId ? String(raw.coveringEmployeeId) : undefined);
+
   return {
     id: String(raw?.id ?? raw?.leaveRequestId ?? raw?.requestId ?? ""),
-    emp: String(
-      raw?.name ??
-        raw?.employeeName ??
-        raw?.requestedByName ??
-        raw?.employee?.name ??
-        raw?.staffName ??
-        "—",
-    ),
+    employeeId: rawEmployeeId ? String(rawEmployeeId) : undefined,
+    emp: String(resolvedEmpName || "—"),
     type: toLeaveType(
       raw?.leaveTypeId ?? raw?.type ?? raw?.leaveType ?? raw?.typeName,
     ),
@@ -201,9 +219,7 @@ export const mapBackendLeaveRequest = (raw: any): LeaveRequest => {
         : computeDays(startDate, endDate, isHalfDay),
     status: normalizeLeaveStatus(raw?.status ?? raw?.state),
     reason: raw?.reason,
-    cover:
-      raw?.coveringEmployeeName ??
-      (raw?.coveringEmployeeId ? String(raw.coveringEmployeeId) : undefined),
+    cover: resolvedCoverName,
     phone: raw?.contactPhone,
     address: raw?.contactAddress,
     half: isHalfDay

@@ -1,10 +1,11 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
 import SimpleInput from "@/components/inputs/SimpleInput";
 import LocalSelect from "@/components/inputs/LocalSelect";
 import SimpleSelect from "@/components/inputs/SimpleSelect";
-import { useStaffs } from "@/api/employeesApi";
+import { useEmployees, type EmployeeRecord } from "@/api/employeesApi";
 import { toLeaveType, useLeaveBalances, useLeaveTypes } from "@/api/leaveApi";
+import { employeeDisplayName } from "@/routes/hr/onboarding/-components/mappers";
 import type { LeaveRequest, LeaveType } from "./types";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
@@ -27,6 +28,48 @@ interface BackendLeaveTypeOption {
   entitlement?: string | number;
 }
 
+interface EmployeeSelectOption {
+  id: string;
+  name: string;
+  deptId: string;
+  deptName: string;
+}
+
+function getEmployeeDepartment(emp: EmployeeRecord): {
+  deptId: string;
+  deptName: string;
+} {
+  const deptObj =
+    emp.department && typeof emp.department === "object"
+      ? emp.department
+      : undefined;
+  const deptId = String(
+    emp.departmentId ?? emp.department_id ?? deptObj?.id ?? "",
+  )
+    .trim()
+    .toLowerCase();
+  const deptName = String(
+    deptObj?.name ??
+      emp.departmentName ??
+      emp.department_name ??
+      (typeof emp.department === "string" ? emp.department : ""),
+  )
+    .trim()
+    .toLowerCase();
+  return { deptId, deptName };
+}
+
+function isSameDepartment(
+  a: Pick<EmployeeSelectOption, "deptId" | "deptName">,
+  b: Pick<EmployeeSelectOption, "deptId" | "deptName">,
+): boolean {
+  if (a.deptId && b.deptId) return a.deptId === b.deptId;
+  if (a.deptName && b.deptName) return a.deptName === b.deptName;
+  if (a.deptId && b.deptName) return a.deptId === b.deptName;
+  if (a.deptName && b.deptId) return a.deptName === b.deptId;
+  return false;
+}
+
 const dateRangeDefaults = () => ({
   from: new Date().toISOString().slice(0, 10),
   to: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
@@ -39,13 +82,36 @@ export default function NewLeaveRequestModal({
   defaultType = "Annual",
 }: NewLeaveRequestModalProps) {
   const modalRef = useRef<ModalHandle>(null);
-  const { data: staffs = [] } = useStaffs();
+  const { data: employeesData = [], isLoading: isLoadingEmployees } =
+    useEmployees();
   const { data: leaveTypesData } = useLeaveTypes();
   const leaveTypes = leaveTypesData ?? [];
   const { data: balances = [] } = useLeaveBalances();
 
+  const employees = useMemo<EmployeeSelectOption[]>(
+    () =>
+      employeesData
+        .filter(
+          (emp) =>
+            !emp.isDraft &&
+            String(emp.lifecycleStatus ?? "").toLowerCase() !== "exited",
+        )
+        .map((emp) => {
+          const { deptId, deptName } = getEmployeeDepartment(emp);
+          return {
+            id: emp.id,
+            name: employeeDisplayName(emp),
+            deptId,
+            deptName,
+          };
+        })
+        .filter((emp) => emp.id && emp.name),
+    [employeesData],
+  );
+
   const [form, setForm] = useState({
     emp: "",
+    employeeId: "",
     type: defaultType,
     leaveTypeId: "",
     from: dateRangeDefaults().from,
@@ -60,6 +126,20 @@ export default function NewLeaveRequestModal({
 
   const [fileName, setFileName] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const selectedEmployee = useMemo(
+    () => employees.find((emp) => emp.id === form.employeeId) ?? employees[0],
+    [employees, form.employeeId],
+  );
+
+  const coveringEmployees = useMemo(() => {
+    if (!selectedEmployee) return [];
+    const others = employees.filter((emp) => emp.id !== selectedEmployee.id);
+    if (!selectedEmployee.deptId && !selectedEmployee.deptName) {
+      return others;
+    }
+    return others.filter((emp) => isSameDepartment(emp, selectedEmployee));
+  }, [employees, selectedEmployee]);
 
   useEffect(() => {
     const list = leaveTypesData ?? [];
@@ -79,15 +159,40 @@ export default function NewLeaveRequestModal({
   }, [defaultType, leaveTypesData]);
 
   useEffect(() => {
-    if (staffs.length > 0 && (!form.emp || !form.cover)) {
-      setForm((p) => ({
+    if (employees.length === 0) return;
+
+    setForm((p) => {
+      const currentEmp =
+        employees.find((emp) => emp.id === p.employeeId) ?? employees[0];
+      const hasEmpDept = Boolean(currentEmp.deptId || currentEmp.deptName);
+      const validCovers = employees.filter(
+        (emp) =>
+          emp.id !== currentEmp.id &&
+          (!hasEmpDept || isSameDepartment(emp, currentEmp)),
+      );
+      const matchingCover = validCovers.find((emp) => emp.id === p.coverId);
+      const nextCover = matchingCover ?? validCovers[0];
+      const nextCoverId = nextCover?.id ?? "";
+      const nextCoverName = nextCover?.name ?? "";
+
+      if (
+        p.employeeId === currentEmp.id &&
+        p.emp === currentEmp.name &&
+        p.coverId === nextCoverId &&
+        p.cover === nextCoverName
+      ) {
+        return p;
+      }
+
+      return {
         ...p,
-        emp: p.emp || staffs[0].name,
-        cover: p.cover || staffs[0].name,
-        coverId: p.coverId || staffs[0].id,
-      }));
-    }
-  }, [staffs]);
+        employeeId: currentEmp.id,
+        emp: currentEmp.name,
+        coverId: nextCoverId,
+        cover: nextCoverName,
+      };
+    });
+  }, [employees, form.employeeId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -100,6 +205,7 @@ export default function NewLeaveRequestModal({
   const resetForm = () =>
     setForm({
       emp: "",
+      employeeId: "",
       type: "Annual",
       leaveTypeId: "",
       from: dateRangeDefaults().from,
@@ -147,6 +253,7 @@ export default function NewLeaveRequestModal({
 
       const newRequest: LeaveRequest = {
         id: "",
+        employeeId: form.employeeId || undefined,
         emp: form.emp,
         type: form.type,
         from: formattedFrom,
@@ -209,16 +316,48 @@ export default function NewLeaveRequestModal({
                 Employee <span className="text-error">*</span>
               </label>
               <LocalSelect
-                value={form.emp}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, emp: e.target.value }))
-                }
+                value={form.employeeId}
+                disabled={isLoadingEmployees}
+                onChange={(e) => {
+                  const selected = employees.find(
+                    (emp) => emp.id === e.target.value,
+                  );
+                  if (!selected) {
+                    setForm((p) => ({ ...p, employeeId: "", emp: "" }));
+                    return;
+                  }
+                  const hasDept = Boolean(selected.deptId || selected.deptName);
+                  const matchingCovers = employees.filter(
+                    (emp) =>
+                      emp.id !== selected.id &&
+                      (!hasDept || isSameDepartment(emp, selected)),
+                  );
+                  const keptCover = matchingCovers.find(
+                    (emp) => emp.id === form.coverId,
+                  );
+                  const nextCover = keptCover ?? matchingCovers[0];
+                  setForm((p) => ({
+                    ...p,
+                    employeeId: selected.id,
+                    emp: selected.name,
+                    coverId: nextCover?.id ?? "",
+                    cover: nextCover?.name ?? "",
+                  }));
+                }}
               >
-                {staffs.map((staff) => (
-                  <option key={staff.id} value={staff.name}>
-                    {staff.name}
+                {employees.length === 0 ? (
+                  <option value="">
+                    {isLoadingEmployees
+                      ? "Loading employees..."
+                      : "No employees found"}
                   </option>
-                ))}
+                ) : (
+                  employees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.name}
+                    </option>
+                  ))
+                )}
               </LocalSelect>
             </div>
 
@@ -333,21 +472,32 @@ export default function NewLeaveRequestModal({
                 Covering colleague (handover)
               </label>
               <LocalSelect
-                value={form.cover}
+                value={form.coverId}
+                disabled={isLoadingEmployees}
                 onChange={(e) => {
-                  const staff = staffs.find((s) => s.name === e.target.value);
+                  const selected = coveringEmployees.find(
+                    (emp) => emp.id === e.target.value,
+                  );
                   setForm((p) => ({
                     ...p,
-                    cover: e.target.value,
-                    coverId: staff?.id ?? "",
+                    cover: selected?.name ?? "",
+                    coverId: selected?.id ?? "",
                   }));
                 }}
               >
-                {staffs.map((staff) => (
-                  <option key={staff.id} value={staff.name}>
-                    {staff.name}
+                {coveringEmployees.length === 0 ? (
+                  <option value="">
+                    {isLoadingEmployees
+                      ? "Loading employees..."
+                      : "No colleagues in same department"}
                   </option>
-                ))}
+                ) : (
+                  coveringEmployees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.name}
+                    </option>
+                  ))
+                )}
               </LocalSelect>
             </div>
           </div>
