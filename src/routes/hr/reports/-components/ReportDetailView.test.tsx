@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ReportDetailView from "./ReportDetailView";
 import { getReportBySlug } from "./reportsData";
@@ -63,7 +63,13 @@ describe("ReportDetailView", () => {
         turnoverRate: 0,
       },
       monthly: [
-        { month: "2026-11", openingHeadcount: 0, headcount: 6, hires: 6, exits: 0 },
+        {
+          month: "2026-11",
+          openingHeadcount: 0,
+          headcount: 6,
+          hires: 6,
+          exits: 0,
+        },
       ],
       departments: [
         {
@@ -78,7 +84,10 @@ describe("ReportDetailView", () => {
         },
       ],
       insights: [
-        { type: "hiring", message: "DevOP Department had the most new hires (4)." },
+        {
+          type: "hiring",
+          message: "DevOP Department had the most new hires (4).",
+        },
         { type: "target", message: "Turnover is within the 8% target." },
       ],
     };
@@ -101,9 +110,7 @@ describe("ReportDetailView", () => {
     expect(
       screen.getByText("DevOP Department had the most new hires (4)."),
     ).toBeTruthy();
-    expect(
-      screen.getByText("Turnover is within the 8% target."),
-    ).toBeTruthy();
+    expect(screen.getByText("Turnover is within the 8% target.")).toBeTruthy();
     expect(screen.getByText("DevOP Department")).toBeTruthy();
   });
 
@@ -128,8 +135,57 @@ describe("ReportDetailView", () => {
       />,
     );
 
+    expect(screen.getByText("Defensive object insight message")).toBeTruthy();
+  });
+
+  it("loads dynamic departments into the selector and shows empty chart/table placeholders", () => {
+    const setDepartment = vi.fn();
+    const emptyReport: ReportItem = {
+      ...baseMock,
+      chart: { ...baseMock.chart, data: [] },
+      cols: [],
+      rows: [],
+      insights: [],
+    };
+
+    render(
+      <ReportDetailView
+        report={emptyReport}
+        allReports={[baseMock]}
+        onBack={() => {}}
+        onSelectOtherReport={() => {}}
+        timeframe="Last 6 months"
+        setTimeframe={() => {}}
+        department="dept-1"
+        setDepartment={setDepartment}
+        departments={[
+          { id: "dept-1", name: "DevOP Department" },
+          { id: "dept-2", name: "People Ops" },
+        ]}
+      />,
+    );
+
+    const select = screen.getByLabelText(
+      "Filter by department",
+    ) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.text)).toEqual([
+      "All departments",
+      "DevOP Department",
+      "People Ops",
+    ]);
+
+    expect(screen.getByText("No chart data available.")).toBeTruthy();
     expect(
-      screen.getByText("Defensive object insight message"),
+      screen.getByText("No tabular data available for this report."),
     ).toBeTruthy();
+    expect(
+      screen.getByText("No insights available for this period."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("DevOP Department", { selector: "span" }),
+    ).toBeTruthy();
+
+    fireEvent.change(select, { target: { value: "dept-2" } });
+    expect(setDepartment).toHaveBeenCalledWith("dept-2");
   });
 });

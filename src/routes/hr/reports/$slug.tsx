@@ -1,11 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { getReportBySlug, HR_REPORTS } from "./-components/reportsData";
-import ReportDetailView from "./-components/ReportDetailView";
+import ReportDetailView, {
+  type ReportDepartmentOption,
+} from "./-components/ReportDetailView";
 import { normalizeReport } from "./-components/normalizeReport";
 import { ArrowLeft, FileQuestion } from "lucide-react";
 import { reportHooksMap, type ReportQueryParams } from "@/api/reportsApi";
+import { useEmployeeOrganization } from "@/api/employeesApi";
 import PageLoader from "@/components/layout/PageLoader";
-import React from "react";
+import React, { useMemo } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 
 function timeframeToMonths(timeframe: string): number {
@@ -39,12 +42,6 @@ function timeframeToPeriod(timeframe: string): string {
   }
 }
 
-function departmentToId(department: string): string | undefined {
-  if (department === "All departments") return undefined;
-  // In a real app, this would map to actual department IDs
-  return department.toLowerCase().replace(/\s+/g, "-");
-}
-
 export const Route = createFileRoute("/hr/reports/$slug")({
   component: RouteComponent,
 });
@@ -54,6 +51,30 @@ function RouteComponent() {
   const navigate = useNavigate();
   const mockReport = getReportBySlug(slug);
 
+  const [timeframe, setTimeframe] = React.useState("Last 6 months");
+  const [department, setDepartment] = React.useState("All departments");
+
+  const { data: orgData } = useEmployeeOrganization();
+
+  const departments = useMemo<ReportDepartmentOption[]>(
+    () =>
+      (orgData?.departments ?? [])
+        .map((d) => ({
+          id: String(d.id ?? ""),
+          name: String(d.name ?? d.label ?? "").trim(),
+        }))
+        .filter((d) => d.id && d.name),
+    [orgData?.departments],
+  );
+
+  const selectedDepartment = useMemo(
+    () =>
+      department === "All departments"
+        ? undefined
+        : departments.find((d) => d.id === department || d.name === department),
+    [department, departments],
+  );
+
   if (!mockReport) {
     return (
       <div className="py-16 text-center space-y-4">
@@ -62,7 +83,8 @@ function RouteComponent() {
           Report Not Found
         </h2>
         <p className=" text-base-content/80">
-          The requested report "{slug}" does not exist in the analytics catalog.
+          The requested report &quot;{slug}&quot; does not exist in the
+          analytics catalog.
         </p>
         <Link
           to="/hr/reports"
@@ -78,16 +100,12 @@ function RouteComponent() {
   // Get the query hook for this report type
   const queryHook = reportHooksMap[slug];
 
-  // Build query params from URL or localStorage (simplified for now)
-  const [timeframe, setTimeframe] = React.useState("Last 6 months");
-  const [department, setDepartment] = React.useState("All departments");
-
   const params: ReportQueryParams = {
     months: timeframeToMonths(timeframe),
     period: timeframeToPeriod(timeframe),
-    departmentId: departmentToId(department),
-    department: departmentToId(department),
-    cycleId: undefined, // Would come from a cycle selector in real app
+    departmentId: selectedDepartment?.id,
+    department: selectedDepartment?.name,
+    cycleId: undefined,
   };
 
   // Use the query hook if available, otherwise fall back to mock data
@@ -120,6 +138,7 @@ function RouteComponent() {
             setTimeframe={setTimeframe}
             department={department}
             setDepartment={setDepartment}
+            departments={departments}
           />
         )}
       </PageLoader>
@@ -139,6 +158,7 @@ function RouteComponent() {
       setTimeframe={setTimeframe}
       department={department}
       setDepartment={setDepartment}
+      departments={departments}
     />
   );
 }

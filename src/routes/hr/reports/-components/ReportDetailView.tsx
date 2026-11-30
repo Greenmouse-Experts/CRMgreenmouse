@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+export interface ReportDepartmentOption {
+  id: string;
+  name: string;
+}
+
 interface ReportDetailViewProps {
   report: ReportItem;
   allReports: ReportItem[];
@@ -24,6 +29,7 @@ interface ReportDetailViewProps {
   setTimeframe: (value: string) => void;
   department: string;
   setDepartment: (value: string) => void;
+  departments?: ReportDepartmentOption[];
 }
 
 const TIMEFRAMES = [
@@ -31,17 +37,6 @@ const TIMEFRAMES = [
   "Last 3 months",
   "Last 6 months",
   "Year to date",
-];
-
-const DEPARTMENTS = [
-  "All departments",
-  "Sales",
-  "Engineering",
-  "Finance",
-  "Operations",
-  "Marketing",
-  "Customer Success",
-  "HR",
 ];
 
 const formatInsightText = (insight: unknown): string => {
@@ -88,14 +83,18 @@ export default function ReportDetailView({
   setTimeframe,
   department,
   setDepartment,
+  departments = [],
 }: ReportDetailViewProps) {
   const handlePrint = () => {
     window.print();
   };
 
   const handleExport = () => {
-    exportReportToCsv(report);
-    toast.success(`Exported ${report.title} as CSV`);
+    if (exportReportToCsv(report)) {
+      toast.success(`Exported ${report.title} as CSV`);
+    } else {
+      toast.info("No data available to export");
+    }
   };
 
   const kpis = report.kpis ?? [];
@@ -105,6 +104,15 @@ export default function ReportDetailView({
   const cols = report.cols ?? [];
   const rows = report.rows ?? [];
   const chart = report.chart;
+  const hasChartData = Boolean(
+    chart && Array.isArray(chart.data) && chart.data.length > 0,
+  );
+
+  const selectedDepartmentLabel =
+    department === "All departments"
+      ? "All departments"
+      : (departments.find((d) => d.id === department || d.name === department)
+          ?.name ?? department);
 
   // Convert report.cols & report.rows to objects for CustomTable
   const tableData = rows.map((row, rowIdx) => {
@@ -183,21 +191,23 @@ export default function ReportDetailView({
           </LocalSelect>
         </div>
 
-        <div className="w-48">
+        <div className="w-52">
           <LocalSelect
+            aria-label="Filter by department"
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
           >
-            {DEPARTMENTS.map((d) => (
-              <option key={d} value={d}>
-                {d}
+            <option value="All departments">All departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
               </option>
             ))}
           </LocalSelect>
         </div>
       </div>
 
-      {/* Top 4 KPI Metrics */}
+      {/* Top KPI Metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {kpis.map((kpi) => (
           <StatCard
@@ -219,7 +229,7 @@ export default function ReportDetailView({
             <h3 className="font-bold text-sm text-base-content">
               {chart?.title ?? report.title}
             </h3>
-            {chart?.type && (
+            {hasChartData && chart?.type && (
               <span className="badge badge-sm badge-ghost text-[10px] capitalize">
                 {chart.type} visualization
               </span>
@@ -227,7 +237,7 @@ export default function ReportDetailView({
           </div>
 
           <div className="h-72 w-full pt-2">
-            {chart ? (
+            {hasChartData && chart ? (
               <ReportChartRenderer chart={chart} />
             ) : (
               <div className="h-full flex items-center justify-center text-sm text-base-content/60">
@@ -268,7 +278,7 @@ export default function ReportDetailView({
             <span className="font-semibold text-base-content">{timeframe}</span>{" "}
             ·{" "}
             <span className="font-semibold text-base-content">
-              {department}
+              {selectedDepartmentLabel}
             </span>
           </div>
         </div>

@@ -14,6 +14,7 @@ const isArrOfObj = (value: unknown): value is Dict[] =>
 export const humanizeKey = (key: string) =>
   key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([a-z])([0-9])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -51,6 +52,7 @@ const buildChart = (
   title: string,
   data: Dict[],
   preferredX?: string,
+  preferredKeys?: string[],
 ): ReportChart | undefined => {
   if (!isArrOfObj(data)) return undefined;
   const sample = data[0];
@@ -59,11 +61,16 @@ const buildChart = (
     preferredX && keys.includes(preferredX)
       ? preferredX
       : (keys.find((key) => typeof sample[key] === "string") ?? keys[0]);
-  const ordinalKeys = /^(dayOfWeek|index|order|id|staffId|departmentId)$/i;
-  const valueKeys = keys.filter(
+  const ordinalKeys =
+    /^(dayOfWeek|index|order|id|staffId|departmentId|courseId|cycleId|vacancyId|employeeId|tenantId)$/i;
+  const numericKeys = keys.filter(
     (key) =>
       key !== xKey && typeof sample[key] === "number" && !ordinalKeys.test(key),
   );
+  const matchedPreferred =
+    preferredKeys?.filter((key) => numericKeys.includes(key)) ?? [];
+  const valueKeys =
+    matchedPreferred.length > 0 ? matchedPreferred : numericKeys;
   if (!valueKeys.length) return undefined;
   const type: ChartType = "bar";
   return { type, title, data, x: xKey, keys: valueKeys };
@@ -75,12 +82,25 @@ const buildTable = (
 ): { cols: string[]; rows: (string | number)[][] } | undefined => {
   if (!isArrOfObj(data)) return undefined;
   const drop = new Set(options?.drop ?? []);
-  const cols = Object.keys(data[0]).filter((key) => !drop.has(key));
+  const sampleKeys = Object.keys(data[0]);
+  // If both raw `category` and `categoryLabel` exist, prefer `categoryLabel`.
+  if (sampleKeys.includes("category") && sampleKeys.includes("categoryLabel")) {
+    drop.add("category");
+  }
+  const cols = sampleKeys.filter((key) => !drop.has(key));
   if (!cols.length) return undefined;
   const rows = data.map((item) =>
     cols.map((key) => {
       const value = item[key];
       if (value === null || value === undefined) return "";
+      if (typeof value === "boolean") return value ? "Yes" : "No";
+      if (typeof value === "number") {
+        const lower = key.toLowerCase();
+        if (lower.includes("rate") || lower.includes("percent")) {
+          return `${value}%`;
+        }
+        return value;
+      }
       if (typeof value === "object") return JSON.stringify(value);
       return value as string | number;
     }),
@@ -89,12 +109,22 @@ const buildTable = (
   return { cols: labels, rows };
 };
 
-/** Find the first array of objects under one of the given keys. */
-const pickArray = (source: Dict, keys: string[]): Dict[] | undefined => {
+/** Find the first array under one of the given keys (tracking empty arrays too). */
+const pickArray = (
+  source: Dict,
+  keys: string[],
+): { found: boolean; items: Dict[] } => {
   for (const key of keys) {
-    if (isArrOfObj(source[key])) return source[key] as Dict[];
+    if (Array.isArray(source[key])) {
+      if (isArrOfObj(source[key])) {
+        return { found: true, items: source[key] as Dict[] };
+      }
+      if (source[key].length === 0) {
+        return { found: true, items: [] };
+      }
+    }
   }
-  return undefined;
+  return { found: false, items: [] };
 };
 
 /**
@@ -126,13 +156,13 @@ export const normalizeInsights = (
 
 /**
  * Normalize a raw reports API response into the flat `ReportItem` shape the
- * detail view renders. Falls back to the mock report for any section the API
- * does not provide, so the UI never crashes on `.map` of a missing array.
+ * detail view renders. When an API payload object is supplied, never falls
+ * back to mock KPIs, chart data, table rows, or insights.
  */
 export function normalizeReport(mock: ReportItem, api: unknown): ReportItem {
   if (!isObj(api)) return mock;
 
-  // Already in the expected shape — trust it, but backfill missing sections.
+  // Already in the expected shape — trust it, but normalize insights cleanly.
   if (
     Array.isArray(api.kpis) &&
     isObj(api.chart) &&
@@ -145,7 +175,7 @@ export function normalizeReport(mock: ReportItem, api: unknown): ReportItem {
       chart: api.chart as ReportChart,
       cols: api.cols as string[],
       rows: api.rows as (string | number)[][],
-      insights: normalizeInsights(api.insights, mock.insights),
+      insights: normalizeInsights(api.insights, []),
     };
   }
 
@@ -157,27 +187,54 @@ export function normalizeReport(mock: ReportItem, api: unknown): ReportItem {
       : [];
 
   // Chart from the first known series array.
-  const chartSource = pickArray(api, [
+  const chartPick = pickArray(api, [
     "dailyAttendance",
     "byMonth",
     "byDepartment",
     "byCategory",
+    "byLocation",
+    "byLeaveType",
     "trend",
     "series",
     "monthly",
     "daily",
+    "courses",
+    "vacancies",
+    "stages",
+    "ratings",
+    "distribution",
+    "contracts",
+    "expirations",
+    "leaveTypes",
+    "locations",
+    "departments",
     "data",
   ]);
   const chart =
     (isObj(api.chart) ? (api.chart as ReportChart) : undefined) ??
-    (chartSource
-      ? buildChart(mock.chart?.title || "Breakdown", chartSource)
+    (chartPick.found
+      ? chartPick.items.length > 0
+        ? buildChart(
+            mock.chart?.title || "Breakdown",
+            chartPick.items,
+            mock.chart?.x,
+            mock.chart?.keys,
+          )
+        : { ...mock.chart, data: [] }
       : undefined);
 
   // Table from the first known tabular array.
-  const tableSource = pickArray(api, [
+  const tablePick = pickArray(api, [
+    "courses",
     "employees",
     "departments",
+    "vacancies",
+    "contracts",
+    "expirations",
+    "leaveTypes",
+    "ratings",
+    "distribution",
+    "locations",
     "rows",
     "items",
     "records",
@@ -186,6 +243,9 @@ export function normalizeReport(mock: ReportItem, api: unknown): ReportItem {
     "topCustomers",
     "topVendors",
     "byDepartment",
+    "byCategory",
+    "byLocation",
+    "monthly",
   ]);
   const table =
     (Array.isArray(api.cols) &&
@@ -196,31 +256,53 @@ export function normalizeReport(mock: ReportItem, api: unknown): ReportItem {
           rows: api.rows as (string | number)[][],
         }
       : undefined) ??
-    (tableSource
-      ? buildTable(tableSource, {
-          // Drop identifiers that are not meaningful to end users.
-          drop: ["staffId", "id", "employeeId", "tenantId", "departmentId"],
-          rename: {
-            employee: "Employee",
-            department: "Department",
-            expectedDays: "Expected days",
-            presentDays: "Present days",
-            attendedDays: "Attended days",
-            lateDays: "Late days",
-            absentDays: "Absent days",
-            overtimeMinutes: "Overtime (min)",
-            overtimeHours: "Overtime (h)",
-            scheduleConfigured: "Schedule configured",
-          },
-        })
+    (tablePick.found
+      ? tablePick.items.length > 0
+        ? buildTable(tablePick.items, {
+            // Drop identifiers that are not meaningful to end users.
+            drop: [
+              "staffId",
+              "id",
+              "employeeId",
+              "tenantId",
+              "departmentId",
+              "courseId",
+              "cycleId",
+              "vacancyId",
+              "jobId",
+              "contractId",
+              "leaveTypeId",
+            ],
+            rename: {
+              employee: "Employee",
+              department: "Department",
+              course: "Course",
+              categoryLabel: "Category",
+              mandatory: "Mandatory",
+              enrolled: "Enrolled",
+              completed: "Completed",
+              completionRate: "Completion rate",
+              trainingHours: "Training hours",
+              certificatesIssued: "Certificates issued",
+              expectedDays: "Expected days",
+              presentDays: "Present days",
+              attendedDays: "Attended days",
+              lateDays: "Late days",
+              absentDays: "Absent days",
+              overtimeMinutes: "Overtime (min)",
+              overtimeHours: "Overtime (h)",
+              scheduleConfigured: "Schedule configured",
+            },
+          })
+        : { cols: [], rows: [] }
       : undefined);
 
   return {
     ...mock,
-    kpis: kpis.length ? kpis : mock.kpis,
-    chart: chart ?? mock.chart,
-    cols: table?.cols ?? mock.cols,
-    rows: table?.rows ?? mock.rows,
-    insights: normalizeInsights(api.insights, mock.insights),
+    kpis,
+    chart: chart ?? { ...mock.chart, data: [] },
+    cols: table?.cols ?? [],
+    rows: table?.rows ?? [],
+    insights: normalizeInsights(api.insights, []),
   };
 }

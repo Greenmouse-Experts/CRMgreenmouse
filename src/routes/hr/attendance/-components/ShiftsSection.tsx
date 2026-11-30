@@ -357,7 +357,7 @@ export default function ShiftsSection({
 
       <Modal
         ref={assignUnassignedModalRef}
-        title="Auto-Assign Unassigned Employees"
+        title="Auto-Assign to all employees"
         maxWidth="max-w-md"
         onClose={() => setPendingAssignUnassigned(null)}
       >

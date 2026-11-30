@@ -4,6 +4,8 @@ import { getReportBySlug } from "./reportsData";
 
 describe("normalizeReport", () => {
   const mockHeadcount = getReportBySlug("headcount-and-turnover")!;
+  const mockTraining = getReportBySlug("training-completion")!;
+  const mockContracts = getReportBySlug("contract-expirations")!;
 
   const livePayload = {
     period: { months: 6, from: "2026-06-01", to: "2026-11-30" },
@@ -69,6 +71,38 @@ describe("normalizeReport", () => {
     ],
   };
 
+  const liveTrainingPayload = {
+    period: { months: 6, from: "2026-06-01", to: "2026-11-30" },
+    filters: { department: null },
+    summary: {
+      enrolled: 1,
+      completed: 0,
+      completionRate: 0,
+      trainingHours: 0,
+      certificatesIssued: 0,
+    },
+    courses: [
+      {
+        courseId: "96873099-6dba-4fd2-9bfe-7dd010a03ba6",
+        course: "QA Workshop",
+        category: "technical",
+        categoryLabel: "Technical",
+        mandatory: true,
+        enrolled: 1,
+        completed: 0,
+        completionRate: 0,
+        trainingHours: 0,
+        certificatesIssued: 0,
+      },
+    ],
+    insights: [
+      {
+        type: "completion-gap",
+        message: "QA Workshop is behind — 1 employees still need to finish.",
+      },
+    ],
+  };
+
   it("extracts message strings from object insights", () => {
     const normalized = normalizeReport(mockHeadcount, livePayload);
 
@@ -96,6 +130,101 @@ describe("normalizeReport", () => {
     expect(normalized.chart.title).toBe(mockHeadcount.chart.title);
     expect(normalized.chart.x).toBe("month");
     expect(normalized.chart.data).toHaveLength(2);
+  });
+
+  it("normalizes live training-completion courses without leaking dummy data", () => {
+    const normalized = normalizeReport(mockTraining, liveTrainingPayload);
+
+    expect(normalized.kpis).toEqual([
+      { label: "Enrolled", value: "1" },
+      { label: "Completed", value: "0" },
+      { label: "Completion Rate", value: "0%" },
+      { label: "Training Hours", value: "0 hrs" },
+      { label: "Certificates Issued", value: "0" },
+    ]);
+
+    expect(normalized.chart.x).toBe("course");
+    expect(normalized.chart.keys).toEqual(["enrolled", "completed"]);
+    expect(normalized.chart.data).toHaveLength(1);
+    expect(normalized.chart.data[0].course).toBe("QA Workshop");
+
+    expect(normalized.cols).toEqual([
+      "Course",
+      "Category",
+      "Mandatory",
+      "Enrolled",
+      "Completed",
+      "Completion rate",
+      "Training hours",
+      "Certificates issued",
+    ]);
+    expect(normalized.rows).toEqual([
+      ["QA Workshop", "Technical", "Yes", 1, 0, "0%", 0, 0],
+    ]);
+    expect(JSON.stringify(normalized)).not.toContain("Data Privacy Essentials");
+    expect(normalized.insights).toEqual([
+      "QA Workshop is behind — 1 employees still need to finish.",
+    ]);
+  });
+
+  it("does not fall back to dummy data when live payload returns empty arrays", () => {
+    const emptyTrainingPayload = {
+      period: { months: 6, from: "2026-06-01", to: "2026-11-30" },
+      filters: { department: "Engineering" },
+      summary: {
+        enrolled: 0,
+        completed: 0,
+        completionRate: 0,
+        trainingHours: 0,
+        certificatesIssued: 0,
+      },
+      courses: [],
+      insights: [],
+    };
+
+    const normalized = normalizeReport(mockTraining, emptyTrainingPayload);
+
+    expect(normalized.chart.data).toEqual([]);
+    expect(normalized.cols).toEqual([]);
+    expect(normalized.rows).toEqual([]);
+    expect(normalized.insights).toEqual([]);
+  });
+
+  it("normalizes empty live contract-expirations payload cleanly with zero dummy data", () => {
+    const liveContractsPayload = {
+      period: {
+        months: 6,
+        from: "2026-11-30",
+        to: "2026-11-30",
+        expirationWindowEnd: "2027-02-28",
+      },
+      filters: {
+        departmentId: null,
+        department: null,
+      },
+      summary: {
+        expiringIn30Days: 0,
+        expiringIn31To60Days: 0,
+        expiringIn61To90Days: 0,
+        probationsEnding: 0,
+      },
+      monthly: [],
+      contracts: [],
+      insights: [],
+    };
+
+    const normalized = normalizeReport(mockContracts, liveContractsPayload);
+
+    expect(normalized.kpis).toEqual([
+      { label: "Expiring In 30 Days", value: "0" },
+      { label: "Expiring In 31 To 60 Days", value: "0" },
+      { label: "Expiring In 61 To 90 Days", value: "0" },
+      { label: "Probations Ending", value: "0" },
+    ]);
+    expect(normalized.chart.data).toEqual([]);
+    expect(normalized.cols).toEqual([]);
+    expect(normalized.rows).toEqual([]);
+    expect(normalized.insights).toEqual([]);
   });
 
   it("handles already-flat payloads that still return object insights", () => {

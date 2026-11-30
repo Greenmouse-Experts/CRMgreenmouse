@@ -26,8 +26,11 @@ export default function ReportCard({
 
   const handleExport = (e: React.MouseEvent) => {
     e.stopPropagation();
-    exportReportToCsv(report);
-    toast.success(`Exported ${report.title} as CSV`);
+    if (exportReportToCsv(report)) {
+      toast.success(`Exported ${report.title} as CSV`);
+    } else {
+      onSelectReport(report);
+    }
   };
 
   return (
