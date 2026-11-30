@@ -1,35 +1,29 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import PageHeader from "@/components/Headers/PageHeader";
 import DisciplinaryStats from "@/routes/hr/disciplinary/-components/DisciplinaryStats";
 import StaffDisciplinaryCasesTable from "./-components/StaffDisciplinaryCasesTable";
 import StaffCaseDetailModal from "./-components/StaffCaseDetailModal";
 import { useCurrentStaffIdentity } from "../-components/useCurrentStaffIdentity";
-import { filterPersonalDisciplinaryCases } from "../-components/staffScoping";
-import type { DisciplinaryCase } from "@/routes/hr/disciplinary/-components/types";
-import { useDisciplinaryCases } from "@/api/disciplinaryApi";
-import { extract_message } from "@/helpers/errors";
 import { AlertCircle, ShieldAlert } from "lucide-react";
+import { useMyDisciplinaryCases } from "@/api/disciplinaryApi";
+import { extract_message } from "@/helpers/errors";
+import type { DisciplinaryCase } from "@/routes/hr/disciplinary/-components/types";
 
 export const Route = createFileRoute("/staff/disciplinary/")({
   component: RouteComponent,
 });
 
 function RouteComponent() {
-  const { identity, isLoading: identityLoading } = useCurrentStaffIdentity();
-  const casesQuery = useDisciplinaryCases();
+  const { isLoading: identityLoading } = useCurrentStaffIdentity();
+  const myCasesQuery = useMyDisciplinaryCases();
 
   const [selectedCase, setSelectedCase] = useState<DisciplinaryCase | null>(
     null,
   );
 
-  const myCases = useMemo(
-    () => filterPersonalDisciplinaryCases(casesQuery.data ?? [], identity),
-    [casesQuery.data, identity],
-  );
-
-  const isLoading = identityLoading || casesQuery.isLoading;
-  const errorStatus = (casesQuery.error as any)?.response?.status;
+  const isLoading = identityLoading || myCasesQuery.isLoading;
+  const errorStatus = (myCasesQuery.error as any)?.response?.status;
 
   return (
     <div className="space-y-6 pb-12">
@@ -54,7 +48,7 @@ function RouteComponent() {
             Loading your disciplinary records...
           </p>
         </div>
-      ) : casesQuery.isError ? (
+      ) : myCasesQuery.isError ? (
         <div className="card bg-base-100 border border-base-200 p-8 text-center max-w-xl mx-auto space-y-3">
           <AlertCircle className="size-8 mx-auto text-warning" />
           <p className="font-semibold text-base-content">
@@ -65,15 +59,15 @@ function RouteComponent() {
           <p className="text-sm text-base-content/75">
             {errorStatus === 403
               ? "Your account does not have permission to read the HR disciplinary cases directory. Please contact HR if you need details on an open case."
-              : extract_message(casesQuery.error as any)}
+              : extract_message(myCasesQuery.error as any)}
           </p>
         </div>
       ) : (
         <>
-          <DisciplinaryStats cases={myCases} />
+          <DisciplinaryStats cases={myCasesQuery.data ?? []} />
 
           <StaffDisciplinaryCasesTable
-            cases={myCases}
+            cases={myCasesQuery.data ?? []}
             onSelectCase={(caseItem) => setSelectedCase(caseItem)}
           />
         </>

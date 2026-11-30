@@ -311,6 +311,37 @@ Notes:
 - All mutations invalidate the `["offboarding"]` query root.
 - Shared mappers in `offboardingApi.ts`: `mapBackendOffboardingCase`, `mapBackendOffboardingTask`.
 
+### HR disciplinary — `src/api/disciplinaryApi.ts` (`/hr/disciplinary` and `/staff/disciplinary`)
+
+Wired to the disciplinary endpoints (`/v1/disciplinary-cases/*`):
+
+| Hook                                | Endpoint                                   |
+| ----------------------------------- | ------------------------------------------ |
+| `useDisciplinaryCases()`            | `GET /v1/disciplinary-cases`               |
+| `useDisciplinaryOptions()`          | `GET /v1/disciplinary-cases/options`       |
+| `useDisciplinaryEmployees()`        | `GET /v1/disciplinary-cases/employees`     |
+| `useDisciplinaryCaseEvidence(id)`   | `GET /v1/disciplinary-cases/:id/evidence`  |
+| `useDisciplinaryCaseHistory(id)`    | `GET /v1/disciplinary-cases/:id/history`   |
+| `useMyDisciplinaryCases()`          | `GET /v1/disciplinary-cases/mine`          |
+| `useConfigureDisciplinaryOptions()` | `PUT /v1/disciplinary-cases/options`       |
+| `useCreateDisciplinaryCase()`       | `POST /v1/disciplinary-cases`              |
+| `useAdvanceDisciplinaryStage()`     | `PATCH /v1/disciplinary-cases/:id/stage`   |
+| `useCloseDisciplinaryCase()`        | `PATCH /v1/disciplinary-cases/:id/close`   |
+| `useUploadDisciplinaryEvidence()`   | `POST /v1/disciplinary-cases/:id/evidence` |
+
+Page coverage:
+
+- `/hr/disciplinary` — HR management view: pipeline overview with stats, case list with filters, case detail modal with evidence, history, and stage workflow.
+- `/staff/disciplinary` — Self-service view: personal cases list using `useMyDisciplinaryCases()`, case detail modal.
+
+Notes:
+
+- Stage enum: `report`, `investigation`, `employee_response`, `hearing`, `decision`, `appeal`.
+- Status enum: `under_review`, `open`, `investigation`, `hearing_scheduled`, `decision_pending`, `closed`, `appealed`.
+- Self-service endpoint `/v1/disciplinary-cases/mine` returns only cases linked to the authenticated employee.
+- All mutations invalidate the `["disciplinary-cases"]` query root.
+- Shared mapper in `disciplinaryApi.ts`: `mapCaseFromApi`.
+
 ## HR payroll — `src/api/payrollApi.ts` (`/hr/payroll`)
 
 Wired to the "Payroll Controller …" endpoints in the Postman collection

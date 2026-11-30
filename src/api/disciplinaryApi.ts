@@ -272,6 +272,16 @@ export const useDisciplinaryCases = () =>
     },
   });
 
+export const useMyDisciplinaryCases = () =>
+  useQuery<DisciplinaryCase[]>({
+    queryKey: [...queryRoot, "mine"],
+    retry: noAuthRetry,
+    queryFn: async () => {
+      const { data } = await apiClient.get<any>("/disciplinary-cases/mine");
+      return unwrapList<any>(data, ["cases", "items"]).map(mapCaseFromApi);
+    },
+  });
+
 export const useDisciplinaryOptions = () =>
   useQuery<DisciplinaryOptions>({
     queryKey: [...queryRoot, "options"],
