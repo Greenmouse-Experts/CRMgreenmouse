@@ -40,6 +40,31 @@ function resolveStepIndex(cycleStatus?: string): number {
   return 0;
 }
 
+/** Map the raw workflow status (e.g. "goal_setting") to the UI label. */
+function toAppraisalStatus(status?: string): AppraisalRecord["status"] {
+  const s = (status ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+  if (!s) return "Pending";
+  if (s.includes("goal")) return "Goal Setting";
+  if (
+    s.includes("complete") ||
+    s === "signed_off" ||
+    s === "closed" ||
+    s === "done"
+  ) {
+    return "Completed";
+  }
+  if (
+    s.includes("self") ||
+    s.includes("manager") ||
+    s.includes("calibrat") ||
+    s.includes("progress") ||
+    s.includes("review")
+  ) {
+    return "In Progress";
+  }
+  return "Pending";
+}
+
 function RouteComponent() {
   const [isAssignGoalOpen, setIsAssignGoalOpen] = useState(false);
   const [isCreateCycleOpen, setIsCreateCycleOpen] = useState(false);
@@ -194,23 +219,29 @@ function RouteComponent() {
                       filteredAppraisals.map((a) => ({
                         id: a.id,
                         employee:
-                          a.employee ??
+                          a.employee ||
                           (a.employeeId
                             ? employeeNameMap[a.employeeId]
-                            : undefined) ??
-                          a.employeeId ??
+                            : undefined) ||
+                          a.employeeId ||
                           "Unknown",
-                        reviewer: a.reviewer ?? "—",
-                        rating: String(a.rating ?? "—"),
-                        status:
-                          (a.status as AppraisalRecord["status"]) ?? "Pending",
+                        reviewer: a.reviewer || "—",
+                        rating:
+                          a.rating === null ||
+                          a.rating === undefined ||
+                          a.rating === ""
+                            ? "—"
+                            : String(a.rating),
+                        status: toAppraisalStatus(a.status),
                         cycle: a.cycle ?? "",
-                        selfScore: a.selfScore
-                          ? String(a.selfScore)
-                          : undefined,
-                        managerScore: a.managerScore
-                          ? String(a.managerScore)
-                          : undefined,
+                        selfScore:
+                          a.selfScore != null
+                            ? String(a.selfScore)
+                            : undefined,
+                        managerScore:
+                          a.managerScore != null
+                            ? String(a.managerScore)
+                            : undefined,
                       }));
 
                     return (

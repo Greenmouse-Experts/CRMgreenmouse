@@ -1,4 +1,8 @@
-export type AppraisalStatus = "Completed" | "In Progress" | "Pending";
+export type AppraisalStatus =
+  | "Goal Setting"
+  | "Completed"
+  | "In Progress"
+  | "Pending";
 
 export interface AppraisalRecord {
   id: string;

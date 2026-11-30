@@ -36,6 +36,7 @@ export interface PerformanceAppraisal {
   rating?: number | string;
   status?: string;
   cycle?: string;
+  cycleId?: string;
   selfScore?: number | string;
   managerScore?: number | string;
   selfAssessment?: string;
@@ -57,6 +58,36 @@ const unwrapList = <T>(data: any, keys: string[]): T[] => {
 
 const unwrapOne = <T>(data: any): T =>
   (data?.data?.data ?? data?.data ?? data?.payload ?? data) as T;
+
+/**
+ * The appraisals endpoint returns each row wrapped as
+ * `{ appraisal: {...}, employeeName, managerName, cycleName }`.
+ * Flatten it into the UI's `PerformanceAppraisal` shape.
+ */
+export function toUiAppraisal(raw: any): PerformanceAppraisal {
+  const appraisal = raw?.appraisal ?? raw ?? {};
+  return {
+    ...appraisal,
+    id: appraisal.id ?? raw?.id ?? "",
+    employeeId: appraisal.employeeId ?? raw?.employeeId,
+    employee:
+      raw?.employeeName ?? appraisal.employeeName ?? appraisal.employee,
+    reviewer:
+      raw?.managerName ?? appraisal.managerName ?? appraisal.reviewer,
+    rating:
+      appraisal.calibratedRating ??
+      appraisal.managerRating ??
+      appraisal.selfRating ??
+      raw?.rating,
+    status: appraisal.status ?? raw?.status,
+    cycle: raw?.cycleName ?? appraisal.cycleName ?? appraisal.cycle,
+    cycleId: appraisal.cycleId ?? raw?.cycleId,
+    selfScore: appraisal.selfRating ?? raw?.selfScore,
+    managerScore: appraisal.managerRating ?? raw?.managerScore,
+    selfAssessment: appraisal.selfAssessment,
+    managerComments: appraisal.managerComments,
+  };
+}
 
 const authConfig = () => {
   const token = get_user_value()?.accessToken;
@@ -218,7 +249,9 @@ export const usePerformanceAppraisals = () =>
         "/performance/appraisals",
         authConfig(),
       );
-      return unwrapList<PerformanceAppraisal>(data, ["appraisals", "items"]);
+      return unwrapList<any>(data, ["appraisals", "items"]).map(
+        toUiAppraisal,
+      );
     },
   });
 

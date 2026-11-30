@@ -28,6 +28,13 @@ export default function AppraisalsTable({
             Completed
           </span>
         );
+      case "Goal Setting":
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5  font-semibold text-slate-700 border border-slate-200">
+            <span className="size-1.5 rounded-full bg-slate-400" />
+            Goal Setting
+          </span>
+        );
       case "In Progress":
         return (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5  font-semibold text-blue-700 border border-blue-200">
@@ -95,9 +102,16 @@ export default function AppraisalsTable({
                       <div className="size-7 rounded-full bg-primary/10 text-primary font-bold text-[11px] flex items-center justify-center shrink-0">
                         {getInitials(item.employee)}
                       </div>
-                      <span className="font-semibold text-base-content">
-                        {item.employee}
-                      </span>
+                      <div className="flex flex-col leading-tight">
+                        <span className="font-semibold text-base-content">
+                          {item.employee}
+                        </span>
+                        {item.cycle && (
+                          <span className="text-[11px] text-base-content/60">
+                            {item.cycle}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </td>
 
