@@ -9,6 +9,22 @@ interface LeaveTypesSectionProps {
   onEditType?: (leaveType: LeaveTypeSummary) => void;
 }
 
+const formatEvidenceRule = (item: LeaveTypeSummary): string | undefined => {
+  if (item.evidenceAlwaysRequired) return "Evidence always required";
+  if (item.requiresEvidenceOverDays != null)
+    return `Evidence over ${item.requiresEvidenceOverDays} ${
+      item.requiresEvidenceOverDays === 1 ? "day" : "days"
+    }`;
+  if (item.evidenceAlwaysRequired === false) return "No evidence required";
+  return undefined;
+};
+
+const formatEntitlement = (item: LeaveTypeSummary): string => {
+  if (item.entitlementDays != null)
+    return `${item.entitlementDays} ${item.entitlementDays === 1 ? "day" : "days"}`;
+  return item.entitlement || "—";
+};
+
 export default function LeaveTypesSection({
   onSelectType,
   onAddType,
@@ -49,25 +65,39 @@ export default function LeaveTypesSection({
         </p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-          {leaveTypes.map((item, index) => (
-            <div
-              key={item.code ?? item.type ?? index}
-              onClick={() => {
-                onSelectType?.(item.type);
-                toast.info(`${item.name ?? item.type}: ${item.entitlement}`, {
-                  description: item.description,
-                });
-              }}
-              className="group p-3.5 rounded-xl border border-base-200 bg-base-200/30 hover:bg-base-200/80 hover:border-base-300 transition-all cursor-pointer space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-sm font-bold text-base-content truncate">
-                  {item.name ?? item.type}
-                </span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[11px] font-semibold text-primary">
-                    {item.entitlement}
-                  </span>
+          {leaveTypes.map((item, index) => {
+            const evidenceRule = formatEvidenceRule(item);
+            const meta = [item.code, item.year ? `${item.year} policy` : undefined]
+              .filter(Boolean)
+              .join(" · ");
+
+            return (
+              <div
+                key={item.id ?? item.code ?? item.type ?? index}
+                onClick={() => {
+                  onSelectType?.(item.type);
+                  toast.info(`${item.name ?? item.type}: ${formatEntitlement(item)}`, {
+                    description: item.description,
+                  });
+                }}
+                className="group p-3.5 rounded-xl border border-base-200 bg-base-200/30 hover:bg-base-200/80 hover:border-base-300 transition-all cursor-pointer space-y-2"
+              >
+                <div className="flex items-start justify-between gap-1">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`size-2 rounded-full border shrink-0 ${item.color}`}
+                        aria-hidden="true"
+                      />
+                      <span className="text-sm font-bold text-base-content truncate">
+                        {item.name ?? item.type}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[10px] font-mono uppercase tracking-wide text-base-content/50 truncate">
+                      {meta || item.type}
+                    </p>
+                  </div>
+
                   {onEditType && (
                     <button
                       type="button"
@@ -76,15 +106,22 @@ export default function LeaveTypesSection({
                         e.stopPropagation();
                         onEditType(item);
                       }}
-                      className="btn btn-ghost btn-sm btn-square opacity-70 group-hover:opacity-100 hover:text-primary"
+                      className="btn btn-ghost btn-xs btn-square opacity-70 group-hover:opacity-100 hover:text-primary shrink-0"
                     >
                       <Pencil className="size-3.5" />
                     </button>
                   )}
                 </div>
-              </div>
 
-              {(item.isPaid !== undefined || item.isActive === false) && (
+                <div className="flex items-baseline gap-1">
+                  <span className="text-base font-bold text-primary">
+                    {formatEntitlement(item)}
+                  </span>
+                  <span className="text-[10px] text-base-content/60">
+                    / year
+                  </span>
+                </div>
+
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {item.isPaid !== undefined && (
                     <span
@@ -97,21 +134,32 @@ export default function LeaveTypesSection({
                       {item.isPaid ? "Paid" : "Unpaid"}
                     </span>
                   )}
-                  {item.isActive === false && (
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200">
-                      Inactive
+                  {item.isActive !== undefined && (
+                    <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${
+                        item.isActive
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-amber-50 text-amber-700 border-amber-200"
+                      }`}
+                    >
+                      {item.isActive ? "Active" : "Inactive"}
+                    </span>
+                  )}
+                  {evidenceRule && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      {evidenceRule}
                     </span>
                   )}
                 </div>
-              )}
 
-              {item.description && (
-                <p className="text-[11px] text-base-content/80 line-clamp-2 leading-relaxed">
-                  {item.description}
-                </p>
-              )}
-            </div>
-          ))}
+                {item.description && (
+                  <p className="text-[11px] text-base-content/80 line-clamp-2 leading-relaxed">
+                    {item.description}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
