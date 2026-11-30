@@ -6,7 +6,7 @@ import {
   ShieldOff,
   UserMinus,
 } from "lucide-react";
-import { OFFBOARDING_STEPS } from "./offboardingData";
+import { OFFBOARDING_STAGE_KEYS, OFFBOARDING_STEPS } from "./offboardingData";
 import type { OffboardingCase, OffboardingStatus } from "./types";
 import {
   useAcceptOffboardingCase,
@@ -96,7 +96,14 @@ export default function OffboardingStepperCard({
   const isTerminal =
     activeCase.status === "Completed" || activeCase.status === "Cancelled";
   const canProcessSettlement =
-    !isTerminal && activeCase.settlementStatus !== "approved";
+    !isTerminal &&
+    !canAcceptNotice &&
+    activeCase.settlementStatus !== "approved";
+  const canAuthorizeRevocation =
+    !isTerminal &&
+    !canAcceptNotice &&
+    activeCase.settlementStatus === "approved" &&
+    !activeCase.accessRevocationAuthorizedAt;
 
   const handleConfirmModalAction = async (notes?: string) => {
     if (!activeCase.id || !modalAction) {
@@ -246,43 +253,42 @@ export default function OffboardingStepperCard({
             </button>
           )}
 
-          {!isTerminal && (
-            <>
-              {canProcessSettlement && (
-                <button
-                  type="button"
-                  onClick={handleSettlementAction}
-                  disabled={
-                    submitSettlement.isPending || approveSettlement.isPending
-                  }
-                  className="btn btn-sm btn-outline rounded-xl px-3.5 gap-1.5"
-                >
-                  <span>
-                    {activeCase.settlementStatus === "submitted"
-                      ? "Approve Settlement"
-                      : "Submit Settlement"}
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleAuthorizeRevocation}
-                disabled={authorizeRevocation.isPending}
-                className="btn btn-sm btn-outline btn-error rounded-xl px-3.5 gap-1.5"
-              >
-                <ShieldOff className="size-4" />
-                <span>
-                  {authorizeRevocation.isPending
-                    ? "Authorizing..."
-                    : "Authorize Revocation"}
-                </span>
-              </button>
-            </>
+          {canProcessSettlement && (
+            <button
+              type="button"
+              onClick={handleSettlementAction}
+              disabled={
+                submitSettlement.isPending || approveSettlement.isPending
+              }
+              className="btn btn-sm btn-outline rounded-xl px-3.5 gap-1.5"
+            >
+              <span>
+                {activeCase.settlementStatus === "submitted"
+                  ? "Approve Settlement"
+                  : "Submit Settlement"}
+              </span>
+            </button>
+          )}
+
+          {canAuthorizeRevocation && (
+            <button
+              type="button"
+              onClick={handleAuthorizeRevocation}
+              disabled={authorizeRevocation.isPending}
+              className="btn btn-sm btn-outline btn-error rounded-xl px-3.5 gap-1.5"
+            >
+              <ShieldOff className="size-4" />
+              <span>
+                {authorizeRevocation.isPending
+                  ? "Authorizing..."
+                  : "Authorize Revocation"}
+              </span>
+            </button>
           )}
         </div>
       </div>
 
-      {/* 8-Step Workflow Horizontal Stepper */}
+      {/* 7-Step Workflow Horizontal Stepper */}
       <div className="space-y-2">
         <div className="flex items-center justify-between font-semibold text-base-content/80">
           <span className="uppercase tracking-wider text-sm">
@@ -294,10 +300,16 @@ export default function OffboardingStepperCard({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {OFFBOARDING_STEPS.map((step, idx) => {
-            const isCompleted = idx < currentStepIndex;
-            const isCurrent = idx === currentStepIndex;
+            const stageKey = OFFBOARDING_STAGE_KEYS[step];
+            const hasCompletedList = Array.isArray(activeCase.completedStages);
+            const isCompleted = hasCompletedList
+              ? Boolean(
+                  stageKey && activeCase.completedStages?.includes(stageKey),
+                )
+              : idx < currentStepIndex;
+            const isCurrent = !isCompleted && idx === currentStepIndex;
 
             return (
               <div

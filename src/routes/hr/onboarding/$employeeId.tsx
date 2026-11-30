@@ -4,12 +4,10 @@ import PageLoader from "@/components/layout/PageLoader";
 import QueryCompLayout from "@/components/layout/QueryCompLayout";
 import AddTaskModal from "./-components/AddTaskModal";
 import OnboardingChecklist from "./-components/OnboardingChecklist";
-import ProbationTracker from "./-components/ProbationTracker";
 import ProbationReviewsCard from "./-components/ProbationReviewsCard";
 import ReassignTaskModal from "./-components/ReassignTaskModal";
 import ExtendProbationModal from "./-components/ExtendProbationModal";
 import CompleteReviewModal from "./-components/CompleteReviewModal";
-import { PROBATION_STEPS } from "./-components/onboardingData";
 import { toChecklistItem, toUiHire } from "./-components/mappers";
 import type { ChecklistItem } from "./-components/types";
 import {
@@ -57,7 +55,6 @@ function OnboardingDetailPage() {
   const [completeReview, setCompleteReview] = useState<ProbationReview | null>(
     null,
   );
-  const [stepOverride, setStepOverride] = useState<number | null>(null);
 
   const baseHire = useMemo(() => {
     const employee = (employeesQuery.data ?? []).find(
@@ -74,20 +71,13 @@ function OnboardingDetailPage() {
   const hire = useMemo(() => {
     if (!baseHire) return null;
     const completed = checklist.filter((i) => i.completed).length;
-    const reviewsDone = (reviewsQuery.data ?? []).filter(
-      (r) =>
-        r.completed || String(r.status ?? "").toLowerCase() === "completed",
-    ).length;
     return {
       ...baseHire,
       progress: checklist.length
         ? Math.round((completed / checklist.length) * 100)
         : 0,
-      probationStep:
-        stepOverride ??
-        Math.min(reviewsDone, PROBATION_STEPS.length - 1),
     };
-  }, [baseHire, checklist, reviewsQuery.data, stepOverride]);
+  }, [baseHire, checklist]);
 
   const handleToggleItem = (itemId: string) => {
     toast.promise(completeTaskMutation.mutateAsync({ taskId: itemId }), {
@@ -105,21 +95,6 @@ function OnboardingDetailPage() {
     } catch (error) {
       toast.error(extract_message(error as never));
     }
-  };
-
-  const handleAdvanceMilestone = () => {
-    const pendingReview = reviewsQuery.data?.find(
-      (review) =>
-        !review.completed &&
-        String(review.status ?? "").toLowerCase() !== "completed",
-    );
-
-    if (!pendingReview) {
-      toast.info("No pending probation review available to advance.");
-      return;
-    }
-
-    setCompleteReview(pendingReview);
   };
 
   const handleCompleteReview = async (reviewId: string, notes: string) => {
@@ -280,27 +255,13 @@ function OnboardingDetailPage() {
             </QueryCompLayout>
 
             <QueryCompLayout query={reviewsQuery}>
-              <ProbationTracker
-                hire={hire}
-                onUpdateStep={(_hireId, stepIndex) =>
-                  setStepOverride(
-                    Math.min(
-                      Math.max(stepIndex, 0),
-                      PROBATION_STEPS.length - 1,
-                    ),
-                  )
-                }
-                onAdvance={handleAdvanceMilestone}
-                onConfirm={handleConfirmProbation}
-                onExtend={() => setIsExtendOpen(true)}
-              />
-            </QueryCompLayout>
-
-            <QueryCompLayout query={reviewsQuery}>
               <ProbationReviewsCard
                 hireName={hire.name}
                 reviews={reviewsQuery.data ?? []}
                 onCompleteReview={setCompleteReview}
+                onConfirmProbation={handleConfirmProbation}
+                onExtendProbation={() => setIsExtendOpen(true)}
+                isDecidingProbation={decideProbationMutation.isPending}
               />
             </QueryCompLayout>
           </div>

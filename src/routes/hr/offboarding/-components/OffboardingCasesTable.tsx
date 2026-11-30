@@ -249,6 +249,7 @@ export default function OffboardingCasesTable({
     {
       key: "accept_case",
       label: "Accept Notice",
+      disabled: (item) => !item.id || item.status !== "Notice period",
       action: (item) => {
         if (!item.id) {
           toast.error("Cannot accept: case ID is missing");
@@ -262,6 +263,7 @@ export default function OffboardingCasesTable({
       label: "Prepare Settlement",
       disabled: (item) =>
         !item.id ||
+        item.status === "Notice period" ||
         item.status === "Completed" ||
         item.status === "Cancelled" ||
         item.settlementStatus === "approved",
@@ -282,6 +284,7 @@ export default function OffboardingCasesTable({
       label: "Submit Settlement",
       disabled: (item) =>
         !item.id ||
+        item.status === "Notice period" ||
         item.status === "Completed" ||
         item.status === "Cancelled" ||
         item.settlementStatus === "submitted" ||
@@ -304,6 +307,7 @@ export default function OffboardingCasesTable({
       label: "Approve Settlement",
       disabled: (item) =>
         !item.id ||
+        item.status === "Notice period" ||
         item.status === "Completed" ||
         item.status === "Cancelled" ||
         item.settlementStatus === "approved" ||

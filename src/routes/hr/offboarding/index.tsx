@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import PageHeader from "@/components/Headers/PageHeader";
 import PageLoader from "@/components/layout/PageLoader";
@@ -8,7 +8,13 @@ import ClearanceSection from "./-components/ClearanceSection";
 import OffboardingCasesTable from "./-components/OffboardingCasesTable";
 import InitiateOffboardingModal from "./-components/InitiateOffboardingModal";
 import AddClearanceItemModal from "./-components/AddClearanceItemModal";
-import { useOffboardingCase, useOffboardingCases } from "@/api/offboardingApi";
+import {
+  mergeOffboardingCase,
+  useOffboardingCase,
+  useOffboardingCaseDetails,
+  useOffboardingCases,
+} from "@/api/offboardingApi";
+import { useEmployees, useStaffs } from "@/api/employeesApi";
 import { Plus, ShieldCheck } from "lucide-react";
 
 export const Route = createFileRoute("/hr/offboarding/")({
@@ -17,19 +23,48 @@ export const Route = createFileRoute("/hr/offboarding/")({
 
 function RouteComponent() {
   const casesQuery = useOffboardingCases();
+  const staffsQuery = useStaffs();
+  const employeesQuery = useEmployees();
   const [selectedCaseId, setSelectedCaseId] = useState<string>("");
   const [isInitiateModalOpen, setIsInitiateModalOpen] = useState(false);
   const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
 
   const cases = casesQuery.data ?? [];
+  const detailQueries = useOffboardingCaseDetails(cases.map((c) => c.id));
+
+  const enrichedCases = useMemo(
+    () =>
+      cases.map((summaryCase, index) =>
+        mergeOffboardingCase(summaryCase, detailQueries[index]?.data),
+      ),
+    [cases, detailQueries],
+  );
+
   const activeCase =
-    cases.find((c) => c.id === selectedCaseId) ?? cases[0] ?? null;
+    enrichedCases.find((c) => c.id === selectedCaseId) ??
+    enrichedCases[0] ??
+    null;
 
   const activeCaseDetailQuery = useOffboardingCase(activeCase?.id);
-  const resolvedActiveCase = activeCaseDetailQuery.data ?? activeCase;
-  const activeCaseClearanceItems =
-    resolvedActiveCase?.tasks ?? activeCase?.tasks ?? [];
-  const allClearanceItems = cases.flatMap((c) => c.tasks ?? []);
+  const resolvedActiveCase = activeCase
+    ? mergeOffboardingCase(activeCase, activeCaseDetailQuery.data)
+    : null;
+  const activeCaseClearanceItems = resolvedActiveCase?.tasks ?? [];
+  const allClearanceItems = enrichedCases.flatMap((c) => c.tasks ?? []);
+
+  const assigneeNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const emp of employeesQuery.data ?? []) {
+      const fullName =
+        [emp.firstName, emp.lastName].filter(Boolean).join(" ") || emp.email;
+      if (emp.id && fullName) map[emp.id] = fullName;
+      if (emp.staffId && fullName) map[emp.staffId] = fullName;
+    }
+    for (const staff of staffsQuery.data ?? []) {
+      if (staff.id && staff.name) map[staff.id] = staff.name;
+    }
+    return map;
+  }, [employeesQuery.data, staffsQuery.data]);
 
   return (
     <div className="space-y-6 pb-12">
@@ -66,18 +101,30 @@ function RouteComponent() {
         }}
       >
         {(loadedCases) => {
+          const tableCases =
+            enrichedCases.length === loadedCases.length
+              ? enrichedCases
+              : loadedCases;
           const currentActive =
-            loadedCases.find((c) => c.id === selectedCaseId) ?? loadedCases[0];
-          const detailCase = activeCaseDetailQuery.data ?? currentActive;
+            tableCases.find((c) => c.id === selectedCaseId) ?? tableCases[0];
+          const detailCase = currentActive
+            ? mergeOffboardingCase(currentActive, activeCaseDetailQuery.data)
+            : null;
           const clearanceList =
             detailCase?.tasks ??
             currentActive?.tasks ??
             activeCaseClearanceItems;
+          const canAddTask = Boolean(
+            detailCase &&
+            detailCase.status !== "Notice period" &&
+            detailCase.status !== "Completed" &&
+            detailCase.status !== "Cancelled",
+          );
 
           return (
             <div className="space-y-6">
               <OffboardingStats
-                cases={loadedCases}
+                cases={tableCases}
                 clearanceItems={
                   allClearanceItems.length > 0
                     ? allClearanceItems
@@ -88,7 +135,7 @@ function RouteComponent() {
               {detailCase && (
                 <OffboardingStepperCard
                   activeCase={detailCase}
-                  allCases={loadedCases}
+                  allCases={tableCases}
                   onSelectCase={(c) => setSelectedCaseId(c.id)}
                 />
               )}
@@ -97,12 +144,14 @@ function RouteComponent() {
                 <ClearanceSection
                   items={clearanceList}
                   employeeName={detailCase.employee}
+                  canAddTask={canAddTask}
+                  assigneeNames={assigneeNames}
                   onOpenAddItemModal={() => setIsAddItemModalOpen(true)}
                 />
               )}
 
               <OffboardingCasesTable
-                cases={loadedCases}
+                cases={tableCases}
                 activeCaseId={detailCase?.id ?? ""}
                 onSelectCase={(c) => setSelectedCaseId(c.id)}
               />

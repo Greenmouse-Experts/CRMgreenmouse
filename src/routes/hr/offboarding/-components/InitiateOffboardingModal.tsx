@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import {
   Controller,
   FormProvider,
@@ -15,7 +15,7 @@ import type {
   OffboardingCase,
   SeparationType,
 } from "./types";
-import type { EmployeeRecord } from "@/api/employeesApi";
+import { useEmployees, type EmployeeRecord } from "@/api/employeesApi";
 import {
   useInitiateOffboarding,
   type OffboardingTaskInput,
@@ -87,6 +87,20 @@ export default function InitiateOffboardingModal({
 }: InitiateOffboardingModalProps) {
   const modalRef = useRef<ModalHandle>(null);
   const initiateOffboarding = useInitiateOffboarding();
+  const employeesQuery = useEmployees();
+
+  const activeEmployees = useMemo(
+    () =>
+      (employeesQuery.data ?? []).filter((emp) => {
+        const status = String(
+          emp.lifecycleStatus ?? emp.employmentStatus ?? emp.status ?? "",
+        )
+          .trim()
+          .toLowerCase();
+        return !status || status === "active";
+      }),
+    [employeesQuery.data],
+  );
 
   const methods = useForm<InitiateFormData>({
     mode: "onSubmit",
@@ -137,7 +151,11 @@ export default function InitiateOffboardingModal({
 
   const onSubmit = async (values: InitiateFormData) => {
     if (!values.employeeId) {
-      toast.error("Please select an employee");
+      toast.error("Please select an active employee");
+      return;
+    }
+    if (!values.confidentialReason.trim()) {
+      toast.error("Please enter a reason for exit");
       return;
     }
     if (!values.confirm) {
@@ -177,7 +195,7 @@ export default function InitiateOffboardingModal({
         category: toCategory(values.separationType),
         noticeDate: values.noticeDate,
         lastWorkingDate: values.lastWorkingDate,
-        confidentialReason: values.confidentialReason.trim() || undefined,
+        confidentialReason: values.confidentialReason.trim(),
         tasks,
       });
 
@@ -212,35 +230,36 @@ export default function InitiateOffboardingModal({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Controller
-                name="employeeId"
-                control={control}
-                rules={{ required: "Employee is required" }}
-                render={({ field }) => (
-                  <SimpleSelect<EmployeeRecord>
-                    route="/employees"
-                    value={field.value}
-                    onChange={field.onChange}
-                    label="Employee *"
-                    render={(emp, index) => {
-                      const name =
-                        [emp.firstName, emp.lastName]
-                          .filter(Boolean)
-                          .join(" ") ||
-                        emp.email ||
-                        "Unnamed";
-                      return (
-                        <Fragment key={emp.id}>
-                          {index === 0 && (
-                            <option value="">Select Employee</option>
-                          )}
-                          <option value={emp.id}>{name}</option>
-                        </Fragment>
-                      );
-                    }}
-                  />
-                )}
-              />
+              <div>
+                <LocalSelect
+                  label="Active Employee *"
+                  {...register("employeeId", {
+                    required: "Employee is required",
+                  })}
+                >
+                  <option value="">
+                    {employeesQuery.isLoading
+                      ? "Loading active employees..."
+                      : activeEmployees.length === 0
+                        ? "No active employees available"
+                        : "Select Active Employee"}
+                  </option>
+                  {activeEmployees.map((emp) => {
+                    const name =
+                      [emp.firstName, emp.lastName].filter(Boolean).join(" ") ||
+                      emp.email ||
+                      "Unnamed";
+                    return (
+                      <option key={emp.id} value={emp.id}>
+                        {name}
+                        {emp.department && typeof emp.department === "string"
+                          ? ` (${emp.department})`
+                          : ""}
+                      </option>
+                    );
+                  })}
+                </LocalSelect>
+              </div>
 
               <LocalSelect
                 label="Separation Type *"
@@ -278,10 +297,11 @@ export default function InitiateOffboardingModal({
 
               <div className="sm:col-span-2">
                 <SimpleTextArea
-                  label="Notes / Reason for exit"
+                  label="Notes / Reason for exit *"
                   rows={2}
+                  required
                   placeholder="Brief summary of resignation or handover agreement..."
-                  {...register("confidentialReason")}
+                  {...register("confidentialReason", { required: true })}
                 />
               </div>
             </div>

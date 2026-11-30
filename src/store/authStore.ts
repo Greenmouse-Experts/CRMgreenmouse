@@ -53,10 +53,23 @@ export const DEFAULT_ADMIN_SESSION: AuthUser = {
   },
 };
 
+const getSafeStorageItem = (key: string): string | null => {
+  try {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.localStorage?.getItem === "function"
+    ) {
+      return window.localStorage.getItem(key);
+    }
+  } catch (e) {
+    console.error(`Error reading stored ${key}`, e);
+  }
+  return null;
+};
+
 const getInitialUser = (): AuthUser | null => {
   try {
-    const stored =
-      typeof window !== "undefined" ? localStorage.getItem("user") : null;
+    const stored = getSafeStorageItem("user");
     if (stored) {
       const parsed = JSON.parse(stored);
       if (parsed?.accessToken) return parsed;
@@ -72,11 +85,21 @@ export const user_atom = atomWithStorage<AuthUser | null>(
   getInitialUser(),
 );
 
-const storedProfile =
-  typeof window !== "undefined" ? localStorage.getItem("profile") : null;
+const getInitialProfile = (): ProfileData | null => {
+  try {
+    const stored = getSafeStorageItem("profile");
+    if (stored) {
+      return JSON.parse(stored);
+    }
+  } catch (e) {
+    console.error("Error parsing stored profile", e);
+  }
+  return null;
+};
+
 export const profile_atom = atomWithStorage<ProfileData | null>(
   "profile",
-  storedProfile ? JSON.parse(storedProfile) : null,
+  getInitialProfile(),
 );
 
 export const useAuth = () => {
@@ -104,9 +127,12 @@ export const clear_user = () => {
   store.set(user_atom, null);
   store.set(profile_atom, null);
   setProfileFavicon(null);
-  if (typeof window !== "undefined") {
-    localStorage.removeItem("user");
-    localStorage.removeItem("profile");
+  if (
+    typeof window !== "undefined" &&
+    typeof window.localStorage?.removeItem === "function"
+  ) {
+    window.localStorage.removeItem("user");
+    window.localStorage.removeItem("profile");
   }
 };
 

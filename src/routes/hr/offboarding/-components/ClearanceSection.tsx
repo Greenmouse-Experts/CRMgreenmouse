@@ -17,18 +17,27 @@ import { toast } from "sonner";
 interface ClearanceSectionProps {
   items: ClearanceItem[];
   employeeName: string;
+  canAddTask?: boolean;
+  assigneeNames?: Record<string, string>;
   onOpenAddItemModal: () => void;
 }
 
 export default function ClearanceSection({
   items,
   employeeName,
+  canAddTask = true,
+  assigneeNames,
   onOpenAddItemModal,
 }: ClearanceSectionProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDept, setSelectedDept] = useState<string>("All");
   const updateTask = useUpdateOffboardingTask();
   const waiveTask = useWaiveOffboardingTask();
+
+  const resolveOwner = (row: ClearanceItem) =>
+    row.owner && row.owner !== "—"
+      ? row.owner
+      : (row.assignedToId && assigneeNames?.[row.assignedToId]) || "—";
 
   const filteredItems = items.filter((item) => {
     if (selectedDept !== "All" && item.department !== selectedDept)
@@ -37,7 +46,7 @@ export default function ClearanceSection({
       const q = searchTerm.toLowerCase();
       return (
         item.item.toLowerCase().includes(q) ||
-        item.owner.toLowerCase().includes(q) ||
+        resolveOwner(item).toLowerCase().includes(q) ||
         item.department.toLowerCase().includes(q) ||
         (item.notes && item.notes.toLowerCase().includes(q))
       );
@@ -45,7 +54,9 @@ export default function ClearanceSection({
     return true;
   });
 
-  const completedCount = items.filter((i) => i.status === "Completed").length;
+  const completedCount = items.filter(
+    (i) => i.status === "Completed" || i.status === "Waived",
+  ).length;
 
   const getStatusBadge = (status: ClearanceStatus) => {
     switch (status) {
@@ -134,8 +145,10 @@ export default function ClearanceSection({
     {
       key: "owner",
       label: "Owner / Assignee",
-      render: (owner: string) => (
-        <span className=" font-medium text-base-content/80">{owner}</span>
+      render: (_owner: string, row: ClearanceItem) => (
+        <span className=" font-medium text-base-content/80">
+          {resolveOwner(row)}
+        </span>
       ),
     },
     {
@@ -176,21 +189,28 @@ export default function ClearanceSection({
     {
       key: "complete",
       label: "Mark Completed",
+      disabled: (item) =>
+        item.status === "Completed" || item.status === "Waived",
       action: (item) => handleTaskStatus(item, "completed", "completed"),
     },
     {
       key: "in_progress",
       label: "Mark In Progress",
+      disabled: (item) =>
+        item.status === "In Progress" || item.status === "Waived",
       action: (item) => handleTaskStatus(item, "in_progress", "in progress"),
     },
     {
       key: "pending",
       label: "Set as Pending",
+      disabled: (item) => item.status === "Pending" || item.status === "Waived",
       action: (item) => handleTaskStatus(item, "pending", "pending"),
     },
     {
       key: "waive",
       label: "Waive Task",
+      disabled: (item) =>
+        item.status === "Completed" || item.status === "Waived",
       action: async (item) => {
         try {
           await waiveTask.mutateAsync({
@@ -227,7 +247,13 @@ export default function ClearanceSection({
         <button
           type="button"
           onClick={onOpenAddItemModal}
-          className="btn btn-sm bg-primary text-white hover:bg-primary/90 rounded-xl px-3.5 gap-1.5 self-start sm:self-auto shadow-sm shadow-primary/20"
+          disabled={!canAddTask}
+          title={
+            canAddTask
+              ? "Add clearance task"
+              : "Accept the offboarding notice before adding clearance tasks"
+          }
+          className="btn btn-sm bg-primary text-white hover:bg-primary/90 rounded-xl px-3.5 gap-1.5 self-start sm:self-auto shadow-sm shadow-primary/20 disabled:opacity-50"
         >
           <Plus className="size-3.5" />
           <span>Add task</span>

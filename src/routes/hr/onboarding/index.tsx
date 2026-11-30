@@ -6,13 +6,11 @@ import QueryCompLayout from "@/components/layout/QueryCompLayout";
 import OnboardingStats from "./-components/OnboardingStats";
 import NewHireCards from "./-components/NewHireCards";
 import OnboardingChecklist from "./-components/OnboardingChecklist";
-import ProbationTracker from "./-components/ProbationTracker";
 import ProbationReviewsCard from "./-components/ProbationReviewsCard";
 import AddOnboardingModal from "./-components/AddOnboardingModal";
 import ReassignTaskModal from "./-components/ReassignTaskModal";
 import ExtendProbationModal from "./-components/ExtendProbationModal";
 import CompleteReviewModal from "./-components/CompleteReviewModal";
-import { PROBATION_STEPS } from "./-components/onboardingData";
 import { toChecklistItem, toUiHire } from "./-components/mappers";
 import type { ChecklistItem, OnboardingHire } from "./-components/types";
 import {
@@ -50,9 +48,6 @@ function RouteComponent() {
   const [completeReview, setCompleteReview] = useState<ProbationReview | null>(
     null,
   );
-  const [probationOverrides, setProbationOverrides] = useState<
-    Record<string, number>
-  >({});
 
   const hires = useMemo<OnboardingHire[]>(
     () => (employeesQuery.data ?? []).map(toUiHire),
@@ -74,20 +69,13 @@ function RouteComponent() {
   const selectedHire = useMemo<OnboardingHire | null>(() => {
     if (!selectedBaseHire) return null;
     const completed = checklist.filter((i) => i.completed).length;
-    const reviewsDone = (reviewsQuery.data ?? []).filter(
-      (r) =>
-        r.completed || String(r.status ?? "").toLowerCase() === "completed",
-    ).length;
     return {
       ...selectedBaseHire,
       progress: checklist.length
         ? Math.round((completed / checklist.length) * 100)
         : 0,
-      probationStep:
-        probationOverrides[selectedBaseHire.id] ??
-        Math.min(reviewsDone, PROBATION_STEPS.length - 1),
     };
-  }, [selectedBaseHire, checklist, reviewsQuery.data, probationOverrides]);
+  }, [selectedBaseHire, checklist]);
 
   const handleToggleItem = (itemId: string) => {
     toast.promise(completeTaskMutation.mutateAsync({ taskId: itemId }), {
@@ -105,28 +93,6 @@ function RouteComponent() {
     } catch (error) {
       toast.error(extract_message(error as never));
     }
-  };
-
-  const handleUpdateStep = (hireId: string, stepIndex: number) => {
-    setProbationOverrides((prev) => ({
-      ...prev,
-      [hireId]: Math.min(Math.max(stepIndex, 0), PROBATION_STEPS.length - 1),
-    }));
-  };
-
-  const handleAdvanceMilestone = (_hireId: string) => {
-    const pendingReview = reviewsQuery.data?.find(
-      (review) =>
-        !review.completed &&
-        String(review.status ?? "").toLowerCase() !== "completed",
-    );
-
-    if (!pendingReview) {
-      toast.info("No pending probation review available to advance.");
-      return;
-    }
-
-    setCompleteReview(pendingReview);
   };
 
   const handleCompleteReview = async (reviewId: string, notes: string) => {
@@ -229,22 +195,15 @@ function RouteComponent() {
 
           {selectedHire && (
             <QueryCompLayout query={reviewsQuery}>
-              <ProbationTracker
-                hire={selectedHire}
-                onUpdateStep={handleUpdateStep}
-                onAdvance={handleAdvanceMilestone}
-                onConfirm={handleConfirmProbation}
-                onExtend={() => setIsExtendOpen(true)}
-              />
-            </QueryCompLayout>
-          )}
-
-          {selectedHire && (
-            <QueryCompLayout query={reviewsQuery}>
               <ProbationReviewsCard
                 hireName={selectedHire.name}
                 reviews={reviewsQuery.data ?? []}
                 onCompleteReview={setCompleteReview}
+                onConfirmProbation={() =>
+                  handleConfirmProbation(selectedHire.id)
+                }
+                onExtendProbation={() => setIsExtendOpen(true)}
+                isDecidingProbation={decideProbationMutation.isPending}
               />
             </QueryCompLayout>
           )}

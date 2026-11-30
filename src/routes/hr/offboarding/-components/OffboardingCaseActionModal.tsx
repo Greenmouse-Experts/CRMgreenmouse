@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
+import { get_user_value } from "@/store/authStore";
 import type { OffboardingCase } from "./types";
-import { Ban, CheckCircle2, FileCheck2 } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, FileCheck2 } from "lucide-react";
 
 export type OffboardingCaseActionType =
   | "accept"
@@ -88,6 +89,13 @@ export default function OffboardingCaseActionModal({
   if (!action || !targetCase) return null;
 
   const cfg = ACTION_CONFIG[action];
+  const currentUserId = get_user_value()?.user?.id;
+  const isSamePreparer = Boolean(
+    action === "approve_settlement" &&
+    currentUserId &&
+    targetCase.settlement?.preparedBy &&
+    targetCase.settlement.preparedBy === currentUserId,
+  );
 
   const renderIcon = () => {
     switch (action) {
@@ -134,6 +142,16 @@ export default function OffboardingCaseActionModal({
           </p>
           <p className="text-base-content/80">{cfg.description}</p>
         </div>
+
+        {isSamePreparer && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-600" />
+            <span>
+              You prepared this settlement. A different authorized user must
+              approve it.
+            </span>
+          </div>
+        )}
 
         <div>
           <label

@@ -72,7 +72,22 @@ const submittedSettlementCase: OffboardingCase = {
   currentStep: "Final settlement",
   status: "Settlement ready",
   settlementStatus: "submitted",
+  completedStages: ["exit_recorded", "accepted"],
   handoverTo: "Grace Hopper",
+};
+
+const approvedSettlementCase: OffboardingCase = {
+  ...submittedSettlementCase,
+  settlementStatus: "approved",
+  completedStages: [
+    "exit_recorded",
+    "accepted",
+    "handover",
+    "asset_return",
+    "clearance",
+    "final_settlement",
+  ],
+  currentStep: "Access revoked",
 };
 
 describe("OffboardingStepperCard", () => {
@@ -84,7 +99,7 @@ describe("OffboardingStepperCard", () => {
     authorizeRevocationMutateAsync.mockClear();
   });
 
-  it("opens notes modal when accepting notice and submits notes", async () => {
+  it("opens notes modal when accepting notice and hides settlement/revocation until accepted", async () => {
     render(
       <OffboardingStepperCard
         activeCase={noticeCase}
@@ -92,6 +107,13 @@ describe("OffboardingStepperCard", () => {
         onSelectCase={vi.fn()}
       />,
     );
+
+    expect(
+      screen.queryByRole("button", { name: "Submit Settlement" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Authorize Revocation" }),
+    ).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Accept Notice" }));
 
@@ -115,14 +137,18 @@ describe("OffboardingStepperCard", () => {
     );
   });
 
-  it("opens notes modal when approving settlement and submits notes", async () => {
-    render(
+  it("opens notes modal when approving settlement and gates revocation until approved", async () => {
+    const { rerender } = render(
       <OffboardingStepperCard
         activeCase={submittedSettlementCase}
         allCases={[submittedSettlementCase]}
         onSelectCase={vi.fn()}
       />,
     );
+
+    expect(
+      screen.queryByRole("button", { name: "Authorize Revocation" }),
+    ).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Approve Settlement" }));
 
@@ -142,5 +168,17 @@ describe("OffboardingStepperCard", () => {
         notes: "Verified final payroll and leave payout",
       }),
     );
+
+    rerender(
+      <OffboardingStepperCard
+        activeCase={approvedSettlementCase}
+        allCases={[approvedSettlementCase]}
+        onSelectCase={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Authorize Revocation" }),
+    ).toBeTruthy();
   });
 });

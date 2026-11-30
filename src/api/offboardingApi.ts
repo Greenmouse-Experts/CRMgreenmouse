@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import apiClient from "./simpleApi";
 import { get_user_value } from "@/store/authStore";
 import type {
@@ -30,7 +35,7 @@ export interface InitiateOffboardingApiPayload {
   category: string;
   noticeDate: string;
   lastWorkingDate: string;
-  confidentialReason?: string;
+  confidentialReason: string;
   tasks?: OffboardingTaskInput[];
 }
 
@@ -52,7 +57,7 @@ export interface SaveSettlementPayload {
 
 const authConfig = () => {
   const token = get_user_value()?.accessToken;
-  return { headers: { Authorization: `Bearer ${token}` } };
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 };
 
 export const unwrapList = <T>(data: any, keys: string[]): T[] => {
@@ -133,33 +138,48 @@ const normalizeSeparationType = (value?: string): SeparationType => {
   }
 };
 
-const normalizeOffboardingStatus = (value?: string): OffboardingStatus => {
+const normalizeOffboardingStatus = (
+  value?: string,
+  context?: {
+    hasAcceptedAtKey?: boolean;
+    acceptedAt?: string | null;
+    accessRevokedAt?: string | null;
+    cancelledAt?: string | null;
+  },
+): OffboardingStatus => {
   const key = (value ?? "")
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
-  switch (key) {
-    case "completed":
-    case "closed":
-    case "exited":
-      return "Completed";
-    case "cancelled":
-    case "canceled":
-      return "Cancelled";
-    case "settlement_ready":
-    case "settlement":
-      return "Settlement ready";
-    case "clearance_in_progress":
-    case "clearance":
-    case "accepted":
-    case "in_progress":
-      return "Clearance in progress";
-    case "notice_period":
-    case "initiated":
-    case "pending":
-    default:
-      return "Notice period";
+
+  if (key === "cancelled" || key === "canceled" || context?.cancelledAt) {
+    return "Cancelled";
   }
+  if (
+    key === "completed" ||
+    key === "closed" ||
+    key === "exited" ||
+    context?.accessRevokedAt
+  ) {
+    return "Completed";
+  }
+  if (key === "settlement_ready" || key === "settlement") {
+    return "Settlement ready";
+  }
+  if (
+    key === "clearance_in_progress" ||
+    key === "clearance" ||
+    key === "accepted"
+  ) {
+    return "Clearance in progress";
+  }
+  if (key === "in_progress") {
+    if (context?.hasAcceptedAtKey && !context.acceptedAt) {
+      return "Notice period";
+    }
+    return "Clearance in progress";
+  }
+  return "Notice period";
 };
 
 const normalizeStep = (value?: string): OffboardingStep => {
@@ -182,10 +202,11 @@ const normalizeStep = (value?: string): OffboardingStep => {
       return "Final settlement";
     case "access_revoked":
     case "access_revocation":
+    case "completed":
       return "Access revoked";
     case "exit_interview":
-    case "completed":
       return "Exit interview";
+    case "exit_recorded":
     case "resignation":
     case "initiated":
     default:
@@ -260,7 +281,13 @@ export const mapBackendOffboardingTask = (
     status: normalizeClearanceStatus(t?.status ?? raw?.status),
     dueDate: dueDateRaw ? String(dueDateRaw).slice(0, 10) : undefined,
     notes:
-      t?.notes ?? t?.waiveReason ?? raw?.notes ?? raw?.waiveReason ?? undefined,
+      t?.notes ??
+      t?.waiverReason ??
+      t?.waiveReason ??
+      raw?.notes ??
+      raw?.waiverReason ??
+      raw?.waiveReason ??
+      undefined,
   };
 };
 
@@ -324,7 +351,38 @@ export const mapBackendOffboardingCase = (raw: any): OffboardingCase => {
     ? raw.tasks
     : Array.isArray(c?.tasks)
       ? c.tasks
-      : [];
+      : undefined;
+
+  const hasAcceptedAtKey =
+    (c && typeof c === "object" && "acceptedAt" in c) ||
+    (raw && typeof raw === "object" && "acceptedAt" in raw);
+  const acceptedAt = c?.acceptedAt ?? raw?.acceptedAt ?? null;
+  const accessRevocationAuthorizedAt =
+    c?.accessRevocationAuthorizedAt ??
+    raw?.accessRevocationAuthorizedAt ??
+    null;
+  const accessRevokedAt = c?.accessRevokedAt ?? raw?.accessRevokedAt ?? null;
+  const cancelledAt = c?.cancelledAt ?? raw?.cancelledAt ?? null;
+
+  const stages = Array.isArray(raw?.stages)
+    ? raw.stages.map(String)
+    : Array.isArray(c?.stages)
+      ? c.stages.map(String)
+      : undefined;
+
+  const completedStages = Array.isArray(raw?.completedStages)
+    ? raw.completedStages.map(String)
+    : Array.isArray(c?.completedStages)
+      ? c.completedStages.map(String)
+      : undefined;
+
+  const currentStageRaw =
+    c?.currentStage ??
+    c?.stage ??
+    c?.currentStep ??
+    raw?.currentStage ??
+    raw?.stage ??
+    raw?.currentStep;
 
   return {
     id: caseId,
@@ -352,14 +410,14 @@ export const mapBackendOffboardingCase = (raw: any): OffboardingCase => {
         "",
     ).slice(0, 10),
     currentStep: normalizeStep(
-      c?.currentStage ??
-        c?.stage ??
-        c?.currentStep ??
-        raw?.currentStage ??
-        raw?.stage ??
-        raw?.currentStep,
+      currentStageRaw ?? (acceptedAt ? "accepted" : undefined),
     ),
-    status: normalizeOffboardingStatus(c?.status ?? raw?.status),
+    status: normalizeOffboardingStatus(c?.status ?? raw?.status, {
+      hasAcceptedAtKey,
+      acceptedAt,
+      accessRevokedAt,
+      cancelledAt,
+    }),
     handoverTo: String(
       raw?.handoverToName ??
         c?.handoverToName ??
@@ -373,12 +431,12 @@ export const mapBackendOffboardingCase = (raw: any): OffboardingCase => {
       raw?.confidentialReason ??
       raw?.notes ??
       undefined,
-    stage:
-      c?.currentStage ??
-      c?.stage ??
-      raw?.currentStage ??
-      raw?.stage ??
-      undefined,
+    stage: currentStageRaw,
+    stages,
+    completedStages,
+    acceptedAt,
+    accessRevocationAuthorizedAt,
+    accessRevokedAt,
     settlementStatus:
       raw?.settlement?.status ??
       c?.settlement?.status ??
@@ -406,11 +464,50 @@ export const mapBackendOffboardingCase = (raw: any): OffboardingCase => {
         deductions: mapLines(s.deductions),
         notes: typeof s.notes === "string" ? s.notes : undefined,
         totalAmount:
-          typeof s.totalAmount === "number" ? s.totalAmount : undefined,
+          typeof s.netAmount === "number"
+            ? s.netAmount
+            : typeof s.totalAmount === "number"
+              ? s.totalAmount
+              : undefined,
+        grossAmount:
+          typeof s.grossAmount === "number" ? s.grossAmount : undefined,
+        deductionAmount:
+          typeof s.deductionAmount === "number" ? s.deductionAmount : undefined,
+        preparedBy: typeof s.preparedBy === "string" ? s.preparedBy : undefined,
+        approvalNotes:
+          typeof s.approvalNotes === "string" ? s.approvalNotes : undefined,
       };
       return mapped;
     })(),
-    tasks: rawTasks.map((t: any) => mapBackendOffboardingTask(t, caseId)),
+    tasks: rawTasks?.map((t: any) => mapBackendOffboardingTask(t, caseId)),
+  };
+};
+
+/**
+ * Combines list-endpoint case summary (which includes `employee`) with the
+ * detail-endpoint case record (which includes `tasks`, `settlement`, `stages`,
+ * `completedStages`, and `currentStage` without repeating `employee`).
+ */
+export const mergeOffboardingCase = (
+  summaryCase: OffboardingCase,
+  detailCase?: OffboardingCase | null,
+): OffboardingCase => {
+  if (!detailCase) return summaryCase;
+  const pickText = (primary: string, fallback: string) =>
+    primary && primary !== "—" ? primary : fallback;
+
+  return {
+    ...summaryCase,
+    ...detailCase,
+    employee: pickText(detailCase.employee, summaryCase.employee),
+    employeeId: detailCase.employeeId || summaryCase.employeeId,
+    department: pickText(detailCase.department, summaryCase.department),
+    role: pickText(detailCase.role, summaryCase.role),
+    handoverTo: pickText(detailCase.handoverTo, summaryCase.handoverTo),
+    tasks: detailCase.tasks ?? summaryCase.tasks,
+    settlement: detailCase.settlement ?? summaryCase.settlement,
+    settlementStatus:
+      detailCase.settlementStatus ?? summaryCase.settlementStatus,
   };
 };
 
@@ -455,6 +552,21 @@ export const useOffboardingCase = (id?: string) =>
       return mapBackendOffboardingCase(unwrapOne<any>(data));
     },
     enabled: Boolean(id),
+  });
+
+export const useOffboardingCaseDetails = (ids: string[]) =>
+  useQueries({
+    queries: ids.filter(Boolean).map((id) => ({
+      queryKey: [...queryRoot, "cases", id],
+      queryFn: async () => {
+        const { data } = await apiClient.get<any>(
+          `/offboarding/cases/${id}`,
+          authConfig(),
+        );
+        return mapBackendOffboardingCase(unwrapOne<any>(data));
+      },
+      staleTime: 30_000,
+    })),
   });
 
 export const useMyOffboardingTasks = () =>

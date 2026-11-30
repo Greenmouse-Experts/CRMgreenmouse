@@ -104,6 +104,19 @@ const sampleCases: OffboardingCase[] = [
     handoverTo: "Grace Hopper",
   },
   {
+    id: "case-clearance",
+    employee: "Grace Hopper",
+    employeeId: "emp-5",
+    department: "Systems",
+    role: "Principal Engineer",
+    separationType: "Resignation",
+    resignationDate: "2026-11-01",
+    lastWorkingDay: "2026-11-30",
+    currentStep: "Handover",
+    status: "Clearance in progress",
+    handoverTo: "Ada Lovelace",
+  },
+  {
     id: "case-settlement",
     employee: "Alan Turing",
     employeeId: "emp-2",
@@ -132,7 +145,7 @@ const sampleCases: OffboardingCase[] = [
     separationType: "Retirement",
     resignationDate: "2026-10-01",
     lastWorkingDay: "2026-10-31",
-    currentStep: "Exit interview",
+    currentStep: "Access revoked",
     status: "Completed",
     settlementStatus: "approved",
     handoverTo: "—",
@@ -162,7 +175,7 @@ describe("OffboardingCasesTable", () => {
     approveSettlementMutateAsync.mockClear();
   });
 
-  it("gates settlement and cancel actions by case status and renders Settlement ready tab/badge", () => {
+  it("gates accept, settlement, and cancel actions by case status", () => {
     render(
       <OffboardingCasesTable
         cases={sampleCases}
@@ -176,21 +189,41 @@ describe("OffboardingCasesTable", () => {
       screen.getAllByText("Settlement ready").length,
     ).toBeGreaterThanOrEqual(2);
 
-    // Notice period: View, Prepare/Submit Settlement, and Cancel are available
+    // Notice period: View, Accept, and Cancel are available; Settlement actions disabled until accepted
     expect(screen.getByTestId("action-case-notice-select_active")).toBeTruthy();
     expect(screen.getByTestId("action-case-notice-accept_case")).toBeTruthy();
     expect(
-      screen.getByTestId("action-case-notice-prepare_settlement"),
-    ).toBeTruthy();
+      screen.queryByTestId("action-case-notice-prepare_settlement"),
+    ).toBeNull();
     expect(
-      screen.getByTestId("action-case-notice-submit_settlement"),
-    ).toBeTruthy();
+      screen.queryByTestId("action-case-notice-submit_settlement"),
+    ).toBeNull();
     expect(
       screen.queryByTestId("action-case-notice-approve_settlement"),
     ).toBeNull();
     expect(screen.getByTestId("action-case-notice-cancel_case")).toBeTruthy();
 
-    // Settlement ready (submitted): Prepare & Approve available, Submit hidden
+    // Clearance in progress: Accept disabled; Prepare/Submit Settlement and Cancel available
+    expect(
+      screen.queryByTestId("action-case-clearance-accept_case"),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("action-case-clearance-prepare_settlement"),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("action-case-clearance-submit_settlement"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId("action-case-clearance-approve_settlement"),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("action-case-clearance-cancel_case"),
+    ).toBeTruthy();
+
+    // Settlement ready (submitted): Prepare & Approve available, Accept & Submit hidden
+    expect(
+      screen.queryByTestId("action-case-settlement-accept_case"),
+    ).toBeNull();
     expect(
       screen.getByTestId("action-case-settlement-prepare_settlement"),
     ).toBeTruthy();
@@ -265,14 +298,14 @@ describe("OffboardingCasesTable", () => {
     render(
       <OffboardingCasesTable
         cases={sampleCases}
-        activeCaseId="case-notice"
+        activeCaseId="case-clearance"
         onSelectCase={vi.fn()}
       />,
     );
 
-    // 1. Prepare & save+submit settlement on notice case
+    // 1. Prepare & save+submit settlement on accepted case
     fireEvent.click(
-      screen.getByTestId("action-case-notice-prepare_settlement"),
+      screen.getByTestId("action-case-clearance-prepare_settlement"),
     );
 
     const settlementModal = screen.getByTestId("mock-modal");
@@ -299,21 +332,27 @@ describe("OffboardingCasesTable", () => {
 
     await vi.waitFor(() =>
       expect(saveSettlementMutateAsync).toHaveBeenCalledWith({
-        caseId: "case-notice",
+        caseId: "case-clearance",
         earnings: [{ name: "Leave encashment", amount: 1200 }],
         deductions: [],
         notes: "Cleared by finance",
       }),
     );
     await vi.waitFor(() =>
-      expect(submitSettlementMutateAsync).toHaveBeenCalledWith("case-notice"),
+      expect(submitSettlementMutateAsync).toHaveBeenCalledWith(
+        "case-clearance",
+      ),
     );
 
     // 2. Direct Submit Settlement row action
     submitSettlementMutateAsync.mockClear();
-    fireEvent.click(screen.getByTestId("action-case-notice-submit_settlement"));
+    fireEvent.click(
+      screen.getByTestId("action-case-clearance-submit_settlement"),
+    );
     await vi.waitFor(() =>
-      expect(submitSettlementMutateAsync).toHaveBeenCalledWith("case-notice"),
+      expect(submitSettlementMutateAsync).toHaveBeenCalledWith(
+        "case-clearance",
+      ),
     );
 
     // 3. Approve Settlement with notes

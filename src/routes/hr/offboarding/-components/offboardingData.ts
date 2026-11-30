@@ -14,8 +14,17 @@ export const OFFBOARDING_STEPS: OffboardingStep[] = [
   "Clearance",
   "Final settlement",
   "Access revoked",
-  "Exit interview",
 ];
+
+export const OFFBOARDING_STAGE_KEYS: Record<string, string> = {
+  Resignation: "exit_recorded",
+  Acceptance: "accepted",
+  Handover: "handover",
+  "Asset return": "asset_return",
+  Clearance: "clearance",
+  "Final settlement": "final_settlement",
+  "Access revoked": "access_revoked",
+};
 
 export const SEPARATION_TYPES: SeparationType[] = [
   "Resignation",
@@ -47,7 +56,8 @@ export const INITIAL_OFFBOARDING_CASES: OffboardingCase[] = [
     currentStep: "Asset return",
     status: "Notice period",
     handoverTo: "Babajide Sanwo",
-    notes: "Accepted offer at international health-tech firm. Standard 1-month notice period.",
+    notes:
+      "Accepted offer at international health-tech firm. Standard 1-month notice period.",
   },
   {
     id: "OFF-002",
@@ -72,7 +82,7 @@ export const INITIAL_OFFBOARDING_CASES: OffboardingCase[] = [
     separationType: "End of Contract",
     resignationDate: "2026-09-30",
     lastWorkingDay: "2026-10-31",
-    currentStep: "Exit interview",
+    currentStep: "Access revoked",
     status: "Completed",
     handoverTo: "Folake Adeleke",
     notes: "12-month fixed-term design contract successfully fulfilled.",
@@ -88,7 +98,7 @@ export const INITIAL_CLEARANCE_ITEMS: ClearanceItem[] = [
     owner: "IT Admin",
     status: "Pending",
     dueDate: "2026-11-27",
-    notes: "MacBook Pro 16\" M3 Max with original charger and dongles.",
+    notes: 'MacBook Pro 16" M3 Max with original charger and dongles.',
   },
   {
     id: "CLR-02",
@@ -98,7 +108,8 @@ export const INITIAL_CLEARANCE_ITEMS: ClearanceItem[] = [
     owner: "Payroll",
     status: "Completed",
     dueDate: "2026-11-20",
-    notes: "October micro-advance reconciled against November payroll deductions.",
+    notes:
+      "October micro-advance reconciled against November payroll deductions.",
   },
   {
     id: "CLR-03",
@@ -118,7 +129,8 @@ export const INITIAL_CLEARANCE_ITEMS: ClearanceItem[] = [
     owner: "Kwame Asante",
     status: "In Progress",
     dueDate: "2026-11-25",
-    notes: "Architecture documentation and repository ownership transfer to Babajide.",
+    notes:
+      "Architecture documentation and repository ownership transfer to Babajide.",
   },
   {
     id: "CLR-05",

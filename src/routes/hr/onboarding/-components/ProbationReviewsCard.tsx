@@ -1,10 +1,18 @@
 import type { ProbationReview } from "@/api/onboardingApi";
-import { CheckCircle2, ClipboardCheck } from "lucide-react";
+import {
+  Award,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+} from "lucide-react";
 
 interface ProbationReviewsCardProps {
   hireName: string;
   reviews: ProbationReview[];
   onCompleteReview: (review: ProbationReview) => void;
+  onConfirmProbation?: () => void;
+  onExtendProbation?: () => void;
+  isDecidingProbation?: boolean;
 }
 
 const isReviewCompleted = (review: ProbationReview) =>
@@ -17,21 +25,48 @@ export default function ProbationReviewsCard({
   hireName,
   reviews,
   onCompleteReview,
+  onConfirmProbation,
+  onExtendProbation,
+  isDecidingProbation = false,
 }: ProbationReviewsCardProps) {
   return (
     <div className="card bg-base-100 border border-base-200 shadow-sm p-4 sm:p-6 space-y-4">
-      <div className="flex items-center justify-between gap-3 pb-2 border-b border-base-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-base-200">
         <div>
           <h2 className="text-lg font-bold text-base-content">
             Probation reviews — {hireName}
           </h2>
           <p className="text-base-content/80 mt-0.5">
-            Scheduled check-ins and evaluation outcomes
+            Scheduled check-ins, evaluation outcomes, and probation confirmation
           </p>
         </div>
-        <span className="badge badge-sm badge-ghost font-semibold">
-          {reviews.filter(isReviewCompleted).length} of {reviews.length} done
-        </span>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <span className="badge badge-sm badge-ghost font-semibold">
+            {reviews.filter(isReviewCompleted).length} of {reviews.length} done
+          </span>
+          {onExtendProbation && (
+            <button
+              type="button"
+              onClick={onExtendProbation}
+              disabled={isDecidingProbation}
+              className="btn btn-sm btn-outline border-warning text-warning hover:bg-warning hover:text-white rounded-lg px-3 gap-1"
+            >
+              <CalendarClock className="size-3.5" />
+              <span>Extend</span>
+            </button>
+          )}
+          {onConfirmProbation && (
+            <button
+              type="button"
+              onClick={onConfirmProbation}
+              disabled={isDecidingProbation}
+              className="btn btn-sm bg-emerald-600 text-white hover:bg-emerald-700 border-0 rounded-lg px-3 gap-1"
+            >
+              <Award className="size-3.5" />
+              <span>Confirm Permanent</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {reviews.length === 0 ? (

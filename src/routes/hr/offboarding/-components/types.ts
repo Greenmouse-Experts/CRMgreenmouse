@@ -62,6 +62,10 @@ export interface OffboardingSettlement {
   deductions: OffboardingSettlementLine[];
   notes?: string;
   totalAmount?: number;
+  grossAmount?: number;
+  deductionAmount?: number;
+  preparedBy?: string;
+  approvalNotes?: string;
 }
 
 export interface OffboardingCase {
@@ -79,6 +83,11 @@ export interface OffboardingCase {
   severancePay?: number;
   notes?: string;
   stage?: string;
+  stages?: string[];
+  completedStages?: string[];
+  acceptedAt?: string | null;
+  accessRevocationAuthorizedAt?: string | null;
+  accessRevokedAt?: string | null;
   settlementStatus?: string;
   settlement?: OffboardingSettlement;
   tasks?: ClearanceItem[];
