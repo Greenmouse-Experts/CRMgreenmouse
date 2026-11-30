@@ -20,6 +20,12 @@ export interface ReportDepartmentOption {
   name: string;
 }
 
+export interface ReportCycleOption {
+  id: string;
+  name: string;
+  status?: string;
+}
+
 interface ReportDetailViewProps {
   report: ReportItem;
   allReports: ReportItem[];
@@ -30,6 +36,10 @@ interface ReportDetailViewProps {
   department: string;
   setDepartment: (value: string) => void;
   departments?: ReportDepartmentOption[];
+  cycles?: ReportCycleOption[];
+  cycleId?: string;
+  setCycleId?: (value: string) => void;
+  showTimeframe?: boolean;
 }
 
 const TIMEFRAMES = [
@@ -84,6 +94,10 @@ export default function ReportDetailView({
   department,
   setDepartment,
   departments = [],
+  cycles,
+  cycleId,
+  setCycleId,
+  showTimeframe = true,
 }: ReportDetailViewProps) {
   const handlePrint = () => {
     window.print();
@@ -113,6 +127,8 @@ export default function ReportDetailView({
       ? "All departments"
       : (departments.find((d) => d.id === department || d.name === department)
           ?.name ?? department);
+
+  const selectedCycleLabel = cycles?.find((c) => c.id === cycleId)?.name;
 
   // Convert report.cols & report.rows to objects for CustomTable
   const tableData = rows.map((row, rowIdx) => {
@@ -178,18 +194,36 @@ export default function ReportDetailView({
 
       {/* Filter Selectors Bar */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="w-44">
-          <LocalSelect
-            value={timeframe}
-            onChange={(e) => setTimeframe(e.target.value)}
-          >
-            {TIMEFRAMES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </LocalSelect>
-        </div>
+        {cycles && setCycleId && (
+          <div className="w-56">
+            <LocalSelect
+              aria-label="Filter by performance cycle"
+              value={cycleId ?? ""}
+              onChange={(e) => setCycleId(e.target.value)}
+            >
+              {cycles.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </LocalSelect>
+          </div>
+        )}
+
+        {showTimeframe && (
+          <div className="w-44">
+            <LocalSelect
+              value={timeframe}
+              onChange={(e) => setTimeframe(e.target.value)}
+            >
+              {TIMEFRAMES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </LocalSelect>
+          </div>
+        )}
 
         <div className="w-52">
           <LocalSelect
@@ -275,7 +309,9 @@ export default function ReportDetailView({
 
           <div className="pt-2 text-[11px] text-base-content/80 border-t border-base-200/80">
             Showing filtered analytics for:{" "}
-            <span className="font-semibold text-base-content">{timeframe}</span>{" "}
+            <span className="font-semibold text-base-content">
+              {selectedCycleLabel ?? timeframe}
+            </span>{" "}
             ·{" "}
             <span className="font-semibold text-base-content">
               {selectedDepartmentLabel}

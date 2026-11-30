@@ -189,7 +189,7 @@ export const usePerformanceMineOverview = () =>
 /* Cycles                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export const usePerformanceCycles = () =>
+export const usePerformanceCycles = (options?: { enabled?: boolean }) =>
   useQuery<PerformanceCycle[]>({
     queryKey: [...queryRoot, "cycles"],
     queryFn: async () => {
@@ -199,6 +199,7 @@ export const usePerformanceCycles = () =>
       );
       return unwrapList<PerformanceCycle>(data, ["cycles", "items"]);
     },
+    enabled: options?.enabled ?? true,
   });
 
 export const useCreatePerformanceCycle = () => {

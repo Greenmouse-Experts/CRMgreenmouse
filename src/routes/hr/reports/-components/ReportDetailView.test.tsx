@@ -188,4 +188,42 @@ describe("ReportDetailView", () => {
     fireEvent.change(select, { target: { value: "dept-2" } });
     expect(setDepartment).toHaveBeenCalledWith("dept-2");
   });
+
+  it("renders performance cycle selector and switches cycles when provided", () => {
+    const setCycleId = vi.fn();
+    const perfMock = getReportBySlug("performance-distribution")!;
+
+    render(
+      <ReportDetailView
+        report={perfMock}
+        allReports={[perfMock]}
+        onBack={() => {}}
+        onSelectOtherReport={() => {}}
+        timeframe="Last 6 months"
+        setTimeframe={() => {}}
+        department="All departments"
+        setDepartment={() => {}}
+        cycles={[
+          { id: "cyc-1", name: "Q3 2026" },
+          { id: "cyc-2", name: "Q4 2026" },
+        ]}
+        cycleId="cyc-1"
+        setCycleId={setCycleId}
+        showTimeframe={false}
+      />,
+    );
+
+    const cycleSelect = screen.getByLabelText(
+      "Filter by performance cycle",
+    ) as HTMLSelectElement;
+    expect(Array.from(cycleSelect.options).map((o) => o.text)).toEqual([
+      "Q3 2026",
+      "Q4 2026",
+    ]);
+    expect(screen.queryByText("Last 6 months")).toBeNull();
+    expect(screen.getByText("Q3 2026", { selector: "span" })).toBeTruthy();
+
+    fireEvent.change(cycleSelect, { target: { value: "cyc-2" } });
+    expect(setCycleId).toHaveBeenCalledWith("cyc-2");
+  });
 });

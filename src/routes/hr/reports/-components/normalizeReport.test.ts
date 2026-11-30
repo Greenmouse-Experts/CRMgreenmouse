@@ -6,6 +6,7 @@ describe("normalizeReport", () => {
   const mockHeadcount = getReportBySlug("headcount-and-turnover")!;
   const mockTraining = getReportBySlug("training-completion")!;
   const mockContracts = getReportBySlug("contract-expirations")!;
+  const mockPerformance = getReportBySlug("performance-distribution")!;
 
   const livePayload = {
     period: { months: 6, from: "2026-06-01", to: "2026-11-30" },
@@ -225,6 +226,60 @@ describe("normalizeReport", () => {
     expect(normalized.cols).toEqual([]);
     expect(normalized.rows).toEqual([]);
     expect(normalized.insights).toEqual([]);
+  });
+
+  it("normalizes performance-distribution with readable chart label and distribution table fallback", () => {
+    const livePerfPayload = {
+      cycle: {
+        id: "cycle-1",
+        name: "Q4 2026",
+        startDate: "2026-10-01",
+        endDate: "2026-12-31",
+        stage: "calibration",
+      },
+      filters: { department: null },
+      summary: {
+        ratedEmployees: 10,
+        averageRating: 4.2,
+        highPerformers: 4,
+        highPerformerRate: 40,
+        needsImprovement: 1,
+        needsImprovementRate: 10,
+      },
+      distribution: [
+        {
+          category: "exceeds",
+          label: "Exceeds Expectations",
+          range: "4.5 - 5.0",
+          employees: 4,
+          percentage: 40,
+        },
+        {
+          category: "meets",
+          label: "Meets Expectations",
+          range: "3.0 - 4.4",
+          employees: 5,
+          percentage: 50,
+        },
+      ],
+      departments: [],
+      insights: [{ type: "distribution", message: "40% are high performers." }],
+    };
+
+    const normalized = normalizeReport(mockPerformance, livePerfPayload);
+
+    expect(normalized.chart.x).toBe("label");
+    expect(normalized.chart.keys).toEqual(["employees"]);
+    expect(normalized.chart.data).toHaveLength(2);
+    expect(normalized.cols).toEqual([
+      "Category",
+      "Label",
+      "Range",
+      "Employees",
+      "Percentage",
+    ]);
+    expect(normalized.rows).toHaveLength(2);
+    expect(normalized.insights).toEqual(["40% are high performers."]);
   });
 
   it("handles already-flat payloads that still return object insights", () => {

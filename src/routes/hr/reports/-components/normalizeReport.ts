@@ -60,7 +60,9 @@ const buildChart = (
   const xKey =
     preferredX && keys.includes(preferredX)
       ? preferredX
-      : (keys.find((key) => typeof sample[key] === "string") ?? keys[0]);
+      : keys.includes("label") && typeof sample.label === "string"
+        ? "label"
+        : (keys.find((key) => typeof sample[key] === "string") ?? keys[0]);
   const ordinalKeys =
     /^(dayOfWeek|index|order|id|staffId|departmentId|courseId|cycleId|vacancyId|employeeId|tenantId)$/i;
   const numericKeys = keys.filter(
@@ -109,22 +111,27 @@ const buildTable = (
   return { cols: labels, rows };
 };
 
-/** Find the first array under one of the given keys (tracking empty arrays too). */
+/**
+ * Find the first non-empty array of objects under one of the given keys.
+ * Falls back to `{ found: true, items: [] }` if at least one matching key was
+ * explicitly present as an empty array.
+ */
 const pickArray = (
   source: Dict,
   keys: string[],
 ): { found: boolean; items: Dict[] } => {
+  let emptyFound = false;
   for (const key of keys) {
     if (Array.isArray(source[key])) {
       if (isArrOfObj(source[key])) {
         return { found: true, items: source[key] as Dict[] };
       }
       if (source[key].length === 0) {
-        return { found: true, items: [] };
+        emptyFound = true;
       }
     }
   }
-  return { found: false, items: [] };
+  return { found: emptyFound, items: [] };
 };
 
 /**

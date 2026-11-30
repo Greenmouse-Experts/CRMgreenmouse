@@ -266,6 +266,7 @@ export const usePerformanceDistributionReport = (
       );
       return unwrap<PerformanceDistributionResponse>(data);
     },
+    enabled: Boolean(params.cycleId),
   });
 
 export const useTrainingCompletionReport = (params: ReportQueryParams = {}) =>

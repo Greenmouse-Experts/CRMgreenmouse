@@ -1,12 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { getReportBySlug, HR_REPORTS } from "./-components/reportsData";
 import ReportDetailView, {
+  type ReportCycleOption,
   type ReportDepartmentOption,
 } from "./-components/ReportDetailView";
 import { normalizeReport } from "./-components/normalizeReport";
 import { ArrowLeft, FileQuestion } from "lucide-react";
 import { reportHooksMap, type ReportQueryParams } from "@/api/reportsApi";
 import { useEmployeeOrganization } from "@/api/employeesApi";
+import { usePerformanceCycles } from "@/api/performanceApi";
 import PageLoader from "@/components/layout/PageLoader";
 import React, { useMemo } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -50,11 +52,36 @@ function RouteComponent() {
   const { slug } = Route.useParams();
   const navigate = useNavigate();
   const mockReport = getReportBySlug(slug);
+  const isPerformanceDistribution = slug === "performance-distribution";
 
   const [timeframe, setTimeframe] = React.useState("Last 6 months");
   const [department, setDepartment] = React.useState("All departments");
+  const [selectedCycleId, setSelectedCycleId] = React.useState("");
 
   const { data: orgData } = useEmployeeOrganization();
+  const cyclesQuery = usePerformanceCycles({
+    enabled: isPerformanceDistribution,
+  });
+
+  const cycles = useMemo<ReportCycleOption[]>(
+    () =>
+      (cyclesQuery.data ?? [])
+        .map((c) => ({
+          id: String(c.id ?? ""),
+          name: String(c.name ?? "").trim() || "Review Cycle",
+          status: c.status,
+        }))
+        .filter((c) => c.id),
+    [cyclesQuery.data],
+  );
+
+  const effectiveCycleId = useMemo(() => {
+    if (!isPerformanceDistribution) return undefined;
+    if (selectedCycleId && cycles.some((c) => c.id === selectedCycleId)) {
+      return selectedCycleId;
+    }
+    return cycles[0]?.id;
+  }, [isPerformanceDistribution, selectedCycleId, cycles]);
 
   const departments = useMemo<ReportDepartmentOption[]>(
     () =>
@@ -74,6 +101,22 @@ function RouteComponent() {
         : departments.find((d) => d.id === department || d.name === department),
     [department, departments],
   );
+
+  // Get the query hook for this report type
+  const queryHook = mockReport ? reportHooksMap[slug] : undefined;
+
+  const params: ReportQueryParams = {
+    months: timeframeToMonths(timeframe),
+    period: timeframeToPeriod(timeframe),
+    departmentId: selectedDepartment?.id,
+    department: selectedDepartment?.name,
+    cycleId: effectiveCycleId,
+  };
+
+  // Use the query hook if available, otherwise fall back to mock data
+  const apiQuery: UseQueryResult<any, Error> | null = queryHook
+    ? (queryHook(params) as UseQueryResult<any, Error>)
+    : null;
 
   if (!mockReport) {
     return (
@@ -97,21 +140,25 @@ function RouteComponent() {
     );
   }
 
-  // Get the query hook for this report type
-  const queryHook = reportHooksMap[slug];
-
-  const params: ReportQueryParams = {
-    months: timeframeToMonths(timeframe),
-    period: timeframeToPeriod(timeframe),
-    departmentId: selectedDepartment?.id,
-    department: selectedDepartment?.name,
-    cycleId: undefined,
-  };
-
-  // Use the query hook if available, otherwise fall back to mock data
-  const apiQuery: UseQueryResult<any, Error> | null = queryHook
-    ? (queryHook(params) as UseQueryResult<any, Error>)
-    : null;
+  // Performance distribution requires a cycle to be loaded and selected first.
+  if (
+    isPerformanceDistribution &&
+    (cyclesQuery.isLoading || cyclesQuery.isError || cycles.length === 0)
+  ) {
+    return (
+      <PageLoader
+        query={cyclesQuery}
+        loadingText="Loading performance review cycles..."
+        emptyState={{
+          title: "No performance review cycles yet",
+          description:
+            "Create a performance review cycle before viewing performance distribution.",
+          actionText: "Go to Performance",
+          onAction: () => navigate({ to: "/hr/performance" }),
+        }}
+      />
+    );
+  }
 
   // Normalize the API payload into the flat ReportItem shape the view renders.
   const report = normalizeReport(mockReport, apiQuery?.data);
@@ -139,6 +186,12 @@ function RouteComponent() {
             department={department}
             setDepartment={setDepartment}
             departments={departments}
+            cycles={isPerformanceDistribution ? cycles : undefined}
+            cycleId={effectiveCycleId}
+            setCycleId={
+              isPerformanceDistribution ? setSelectedCycleId : undefined
+            }
+            showTimeframe={!isPerformanceDistribution}
           />
         )}
       </PageLoader>
@@ -159,6 +212,10 @@ function RouteComponent() {
       department={department}
       setDepartment={setDepartment}
       departments={departments}
+      cycles={isPerformanceDistribution ? cycles : undefined}
+      cycleId={effectiveCycleId}
+      setCycleId={isPerformanceDistribution ? setSelectedCycleId : undefined}
+      showTimeframe={!isPerformanceDistribution}
     />
   );
 }
