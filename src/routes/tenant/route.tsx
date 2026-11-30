@@ -16,6 +16,7 @@ import {
   QuoteIcon,
   List,
   Bell,
+  Hourglass,
 } from "lucide-react";
 import AdminHeader from "./-components/AdminHeader";
 import { Link } from "@tanstack/react-router";
@@ -56,6 +57,13 @@ const nav_links = [
         path: "/tenant/users/roles",
         label: "Roles",
         icon: <Tag size={ICON_SIZE} />,
+        type: "menu",
+        children: null,
+      },
+      {
+        path: "/hr",
+        label: "Human Resource",
+        icon: <Hourglass size={ICON_SIZE} />,
         type: "menu",
         children: null,
       },
