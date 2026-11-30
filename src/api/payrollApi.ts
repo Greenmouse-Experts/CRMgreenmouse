@@ -1,11 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient from "./simpleApi";
+import type {
+  PayrollCycle,
+  PayrollRun as UiPayrollRun,
+  PayrollRunItem as UiPayrollRunItem,
+  PayrollRunStatus,
+  Payslip as UiPayslip,
+  PayslipStatus,
+} from "@/routes/hr/payroll/-components/types";
 
 /**
  * Payroll controller endpoints (`Greenmouse CRM API.postman_collection.json`
  * → "Payroll Controller …", paths under `/v1/payroll/`).
  *
- * Responses are defensively unwrapped (`data` / `items` keys).
+ * Responses are defensively unwrapped (`data` / domain keys).
  */
 
 export interface PayrollSettings {
@@ -18,8 +26,8 @@ export interface PayrollSettings {
 export interface StatutoryRule {
   id: string;
   name?: string;
-  calculationType?: string; // "percentage"
-  basis?: string; // "basic"
+  calculationType?: string; // "percentage" | "fixed"
+  basis?: string; // "basic" | "gross"
   rate?: string;
   fixedAmount?: number;
   isActive?: boolean;
@@ -32,12 +40,15 @@ export interface CompensationEntry {
 }
 
 export interface PayrollCompensation {
+  id?: string;
   employeeId: string;
   effectiveFrom?: string;
   basicSalary?: number;
   allowances?: CompensationEntry[];
   bonuses?: CompensationEntry[];
   deductions?: CompensationEntry[];
+  currency?: string;
+  payFrequency?: string;
   [key: string]: unknown;
 }
 
@@ -55,19 +66,35 @@ export interface PayrollRun {
   deductions?: number;
   net?: number;
   preparedBy?: string;
+  paymentReference?: string;
+  paidAt?: string;
   notes?: string;
+  items?: any[];
   [key: string]: any;
 }
 
 export interface Payslip {
   id: string;
-  employee?: string;
+  itemId?: string;
+  employee?: string | Record<string, any>;
   periodStart?: string;
   periodEnd?: string;
   payDate?: string;
   gross?: number;
   netPay?: number;
-  [key: string]: unknown;
+  [key: string]: any;
+}
+
+export interface MyPayrollOverview {
+  latestNetPay?: number;
+  ytdGross?: number;
+  ytdDeductions?: number;
+  ytdNetPay?: number;
+  lastPayDate?: string;
+  nextPayDate?: string;
+  payslipCount?: number;
+  currency?: string;
+  [key: string]: any;
 }
 
 const unwrapList = (data: any, keys: string[]): any[] => {
@@ -75,11 +102,245 @@ const unwrapList = (data: any, keys: string[]): any[] => {
   if (Array.isArray(data?.data)) return data.data;
   for (const key of keys) {
     if (Array.isArray(data?.[key])) return data[key];
+    if (Array.isArray(data?.data?.[key])) return data.data[key];
   }
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.data?.items)) return data.data.items;
   return [];
 };
 
 const unwrapOne = (data: any) => data?.data ?? data;
+
+const toNumber = (value: unknown): number => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value.replace(/,/g, ""));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (Array.isArray(value)) {
+    return value.reduce(
+      (sum, entry) => sum + toNumber(entry?.amount ?? entry),
+      0,
+    );
+  }
+  return 0;
+};
+
+const formatPeriodLabel = (
+  period?: string,
+  periodStart?: string,
+  periodEnd?: string,
+): string => {
+  if (period && period.trim()) return period.trim();
+  const source = periodStart || periodEnd;
+  if (!source) return "—";
+  const d = new Date(source);
+  if (Number.isNaN(d.getTime())) return source;
+  return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+};
+
+const formatShortDate = (value?: string): string => {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const toCycleLabel = (cycle?: string): PayrollCycle => {
+  const s = String(cycle ?? "")
+    .trim()
+    .toLowerCase();
+  if (s.includes("bi")) return "Bi-weekly";
+  if (s.includes("week")) return "Weekly";
+  return "Monthly";
+};
+
+const toNameLabel = (val: any, fallback = "—"): string => {
+  if (!val) return fallback;
+  if (typeof val === "string") return val.trim() || fallback;
+  if (typeof val === "object") {
+    const joined = [val.firstName, val.lastName]
+      .filter((part): part is string => Boolean(part))
+      .join(" ")
+      .trim();
+    return val.fullName || val.name || joined || val.email || fallback;
+  }
+  return fallback;
+};
+
+const maskAccount = (acct?: string): string => {
+  if (!acct) return "";
+  const trimmed = String(acct).trim();
+  if (trimmed.includes("•") || trimmed.includes("*")) return trimmed;
+  if (trimmed.length >= 4) return `•••• ${trimmed.slice(-4)}`;
+  return trimmed;
+};
+
+export const toPayslipStatus = (status?: string): PayslipStatus => {
+  const s = String(status ?? "")
+    .trim()
+    .toLowerCase();
+  if (s === "paid" || s === "disbursed") return "Paid";
+  if (s === "on_hold" || s === "on hold" || s === "held" || s === "hold") {
+    return "On hold";
+  }
+  return "Ready";
+};
+
+export const toUiPayslip = (raw: any): UiPayslip => {
+  const r = raw?.item ?? raw ?? {};
+  const run = raw?.run ?? r?.run ?? {};
+  const empObj =
+    typeof r.employee === "object"
+      ? r.employee
+      : typeof raw?.employee === "object"
+        ? raw.employee
+        : undefined;
+
+  const baseSalary = toNumber(r.baseSalary ?? r.basicSalary ?? r.basic ?? 0);
+  const allowances = toNumber(
+    r.allowancesTotal ?? r.totalAllowances ?? r.allowances ?? 0,
+  );
+  const overtime = toNumber(r.overtime ?? r.overtimeAmount ?? 0);
+  const bonus = toNumber(r.bonus ?? r.bonusesTotal ?? r.bonuses ?? 0);
+  const gross =
+    toNumber(r.gross ?? r.grossPay ?? r.totalGross) ||
+    baseSalary + allowances + overtime + bonus;
+
+  const tax = toNumber(r.tax ?? r.paye ?? r.payeTax ?? 0);
+  const pension = toNumber(r.pension ?? r.pensionDeduction ?? 0);
+  const loan = toNumber(r.loan ?? r.loanRecovery ?? r.loanDeduction ?? 0);
+  const explicitDeductions = toNumber(
+    r.totalDeductions ?? r.deductionsTotal ?? r.deductions,
+  );
+  const netPay =
+    toNumber(r.netPay ?? r.net ?? r.totalNet) ||
+    Math.max(0, gross - (explicitDeductions || tax + pension + loan));
+  const totalDeductions =
+    explicitDeductions || tax + pension + loan || Math.max(0, gross - netPay);
+
+  const deptName =
+    r.departmentName ??
+    (typeof r.department === "string" ? r.department : r.department?.name) ??
+    (typeof empObj?.department === "string"
+      ? empObj.department
+      : empObj?.department?.name) ??
+    empObj?.departmentName ??
+    "—";
+
+  const roleName =
+    r.roleName ??
+    r.jobTitle ??
+    (typeof r.position === "string"
+      ? r.position
+      : (r.position?.name ?? r.position?.title)) ??
+    empObj?.jobTitle ??
+    empObj?.positionName ??
+    "Staff";
+
+  const employeeName =
+    r.employeeName ||
+    toNameLabel(r.employee) ||
+    toNameLabel(empObj) ||
+    "Employee";
+
+  const bankName = r.bankName ?? r.bank ?? empObj?.bankName ?? "—";
+
+  const acct =
+    r.accountMasked ??
+    r.bankAccountNumber ??
+    r.accountNumber ??
+    empObj?.bankAccountNumber ??
+    "";
+
+  return {
+    id: String(r.id ?? r.itemId ?? ""),
+    payrollRunId: r.payrollRunId ?? r.runId ?? run?.id,
+    month:
+      r.month ??
+      formatPeriodLabel(
+        r.period ?? run?.period,
+        r.periodStart ?? run?.periodStart,
+        r.periodEnd ?? run?.periodEnd,
+      ),
+    payDate: formatShortDate(r.payDate ?? run?.payDate),
+    employee: employeeName,
+    department: deptName,
+    role: roleName,
+    baseSalary,
+    allowances,
+    overtime,
+    bonus,
+    gross,
+    tax,
+    pension,
+    loan,
+    totalDeductions,
+    netPay,
+    status: toPayslipStatus(r.status ?? run?.status),
+    bank: bankName,
+    accountMasked: maskAccount(acct),
+  };
+};
+
+export const toUiPayrollRun = (raw: any): UiPayrollRun => {
+  const r = raw?.run ?? raw ?? {};
+  const rawItems: any[] = Array.isArray(r.items)
+    ? r.items
+    : Array.isArray(r.payslips)
+      ? r.payslips
+      : Array.isArray(raw?.items)
+        ? raw.items
+        : [];
+  const items: UiPayrollRunItem[] = rawItems.map((item) => {
+    const mapped = toUiPayslip(item);
+    return {
+      ...mapped,
+      employeeId: item?.employeeId ?? item?.employee?.id,
+      deductions:
+        mapped.totalDeductions ?? mapped.tax + mapped.pension + mapped.loan,
+    };
+  });
+
+  const gross = toNumber(
+    r.gross ?? r.totalGross ?? r.grossPay ?? r.totalGrossPay,
+  );
+  const net = toNumber(r.net ?? r.netPay ?? r.totalNet ?? r.totalNetPay);
+  const deductions =
+    toNumber(r.deductions ?? r.totalDeductions) || Math.max(0, gross - net);
+
+  return {
+    id: String(r.id ?? ""),
+    period: formatPeriodLabel(r.period, r.periodStart, r.periodEnd),
+    periodStart: r.periodStart,
+    periodEnd: r.periodEnd,
+    cycle: toCycleLabel(r.cycle ?? r.payFrequency),
+    payDate: formatShortDate(r.payDate),
+    employees: toNumber(
+      r.employees ??
+        r.employeeCount ??
+        r.staffCount ??
+        r.totalEmployees ??
+        items.length,
+    ),
+    gross,
+    deductions,
+    net,
+    status: toPayrollRunStatus(r.status),
+    preparedBy: toNameLabel(
+      r.preparedBy ?? r.createdByName ?? r.createdBy,
+      "Payroll Admin",
+    ),
+    paymentReference: r.paymentReference ?? undefined,
+    paidAt: r.paidAt ?? undefined,
+    notes: r.notes ?? undefined,
+    items: items.length > 0 ? items : undefined,
+  };
+};
 
 const queryRoot = ["payroll"] as const;
 
@@ -92,7 +353,7 @@ export const usePayrollSettings = () =>
     queryKey: [...queryRoot, "settings"],
     queryFn: async () => {
       const { data } = await apiClient.get<any>("/payroll/settings");
-      return unwrapOne(data);
+      return unwrapOne(data) ?? {};
     },
   });
 
@@ -124,18 +385,29 @@ export const useCreateStatutoryRule = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (rule: Omit<StatutoryRule, "id">) => {
-      const { data } = await apiClient.post<any>("/payroll/statutory-rules", rule);
+      const { data } = await apiClient.post<any>(
+        "/payroll/statutory-rules",
+        rule,
+      );
       return unwrapOne(data);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryRoot }),
   });
 };
 
-export const useUpdateStatutoryRule = (id: string) => {
+export const useUpdateStatutoryRule = (defaultId?: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (rule: Partial<StatutoryRule>) => {
-      const { data } = await apiClient.patch<any>(`/payroll/statutory-rules/${id}`, rule);
+    mutationFn: async (payload: Partial<StatutoryRule> & { id?: string }) => {
+      const { id, ...rule } = payload;
+      const targetId = id ?? defaultId;
+      if (!targetId) {
+        throw new Error("Statutory rule ID is required");
+      }
+      const { data } = await apiClient.patch<any>(
+        `/payroll/statutory-rules/${targetId}`,
+        rule,
+      );
       return unwrapOne(data);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryRoot }),
@@ -198,31 +470,37 @@ export const usePayrollRun = (id?: string) =>
   });
 
 /** Map a server run status onto the UI vocabulary in `types.ts`. */
-export const toPayrollRunStatus = (status?: string): PayrollRun["status"] => {
-  const s = String(status ?? "").trim().toLowerCase();
+export const toPayrollRunStatus = (status?: string): PayrollRunStatus => {
+  const s = String(status ?? "")
+    .trim()
+    .toLowerCase();
   switch (s) {
     case "draft":
     case "created":
     case "new":
     case "":
       return "Draft";
+    case "calculated":
+      return "Calculated";
+    case "submitted":
     case "pending":
     case "pending_approval":
     case "awaiting_approval":
       return "Pending Approval";
     case "approved":
+      return "Approved";
     case "finalized":
     case "finalised":
+      return "Finalized";
+    case "paid":
     case "completed":
     case "done":
-      return "Approved";
-    case "paid":
       return "Paid";
     case "cancelled":
     case "canceled":
       return "Cancelled";
     default:
-      return s as PayrollRun["status"];
+      return "Draft";
   }
 };
 
@@ -245,7 +523,20 @@ export const useCalculatePayrollRun = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id }: { id: string }) => {
-      const { data } = await apiClient.post<any>(`/payroll/runs/${id}/calculate`);
+      const { data } = await apiClient.post<any>(
+        `/payroll/runs/${id}/calculate`,
+      );
+      return unwrapOne(data);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryRoot }),
+  });
+};
+
+export const useSubmitPayrollRun = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string }) => {
+      const { data } = await apiClient.post<any>(`/payroll/runs/${id}/submit`);
       return unwrapOne(data);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryRoot }),
@@ -267,7 +558,9 @@ export const useFinalizePayrollRun = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id }: { id: string }) => {
-      const { data } = await apiClient.post<any>(`/payroll/runs/${id}/finalize`);
+      const { data } = await apiClient.post<any>(
+        `/payroll/runs/${id}/finalize`,
+      );
       return unwrapOne(data);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryRoot }),
@@ -286,18 +579,30 @@ export const useMarkPayrollRunPaid = () => {
       paymentReference: string;
       paidAt: string;
     }) => {
-      const { data } = await apiClient.post<any>(
-        `/payroll/runs/${id}/paid`,
-        { paymentReference, paidAt },
-      );
+      const { data } = await apiClient.post<any>(`/payroll/runs/${id}/paid`, {
+        paymentReference,
+        paidAt,
+      });
       return unwrapOne(data);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryRoot }),
   });
 };
 
+export const downloadPayrollRunAudit = async (id: string): Promise<Blob> => {
+  const { data } = await apiClient.get(`/payroll/runs/${id}/download-audit`, {
+    responseType: "blob",
+  });
+  return data as Blob;
+};
+
+export const useDownloadPayrollAudit = () =>
+  useMutation({
+    mutationFn: async ({ id }: { id: string }) => downloadPayrollRunAudit(id),
+  });
+
 /* -------------------------------------------------------------------------- */
-/* Payslips                                                                    */
+/* Self-service Payslips, Overview & Compensation                              */
 /* -------------------------------------------------------------------------- */
 
 export const useMyPayslips = () =>
@@ -306,5 +611,36 @@ export const useMyPayslips = () =>
     queryFn: async () => {
       const { data } = await apiClient.get<any>("/payroll/my/payslips");
       return unwrapList(data, ["payslips"]);
+    },
+  });
+
+export const downloadMyPayslipPdf = async (itemId: string): Promise<Blob> => {
+  const { data } = await apiClient.get(`/payroll/my/payslips/${itemId}/pdf`, {
+    responseType: "blob",
+  });
+  return data as Blob;
+};
+
+export const useDownloadMyPayslipPdf = () =>
+  useMutation({
+    mutationFn: async ({ itemId }: { itemId: string }) =>
+      downloadMyPayslipPdf(itemId),
+  });
+
+export const useMyPayrollOverview = () =>
+  useQuery<MyPayrollOverview>({
+    queryKey: [...queryRoot, "my-overview"],
+    queryFn: async () => {
+      const { data } = await apiClient.get<any>("/payroll/my/overview");
+      return unwrapOne(data) ?? {};
+    },
+  });
+
+export const useMyPayrollCompensation = () =>
+  useQuery<PayrollCompensation | null>({
+    queryKey: [...queryRoot, "my-compensation"],
+    queryFn: async () => {
+      const { data } = await apiClient.get<any>("/payroll/my/compensation");
+      return unwrapOne(data) ?? null;
     },
   });

@@ -16,7 +16,7 @@ interface NewPayrollRunModalProps {
     periodStart: string;
     periodEnd: string;
     payDate: string;
-  }) => void;
+  }) => Promise<boolean | void> | void;
 }
 
 export default function NewPayrollRunModal({
@@ -42,7 +42,7 @@ export default function NewPayrollRunModal({
     }
   }, [isOpen]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!form.period || !form.payDate) {
@@ -50,19 +50,20 @@ export default function NewPayrollRunModal({
       return;
     }
 
-    onSubmitRun({
+    const ok = await onSubmitRun({
       periodStart: `${form.period}-01`,
       periodEnd: form.payDate,
       payDate: form.payDate,
     });
-    setForm({
-      period: new Date().toISOString().slice(0, 7),
-      cycle: "Monthly",
-      payDate: "",
-      scope: PAYROLL_SCOPES[0],
-      notes: "",
-    });
-    onClose();
+    if (ok !== false) {
+      setForm({
+        period: new Date().toISOString().slice(0, 7),
+        cycle: "Monthly",
+        payDate: "",
+        scope: PAYROLL_SCOPES[0],
+        notes: "",
+      });
+    }
   };
 
   return (
@@ -73,14 +74,14 @@ export default function NewPayrollRunModal({
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className=" text-base-content/80 -mt-1">
+        <p className="text-base-content/80 -mt-1">
           The run is created as a draft. Figures are provisional until Finance
           approval.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className=" font-semibold text-base-content/80 mb-1 block">
+            <label className="font-semibold text-base-content/80 mb-1 block">
               Pay period <span className="text-error">*</span>
             </label>
             <input
@@ -89,13 +90,13 @@ export default function NewPayrollRunModal({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, period: e.target.value }))
               }
-              className="input input-bordered w-full  rounded-xl bg-base-200/80"
+              className="input input-bordered w-full rounded-xl bg-base-200/80"
               required
             />
           </div>
 
           <div>
-            <label className=" font-semibold text-base-content/80 mb-1 block">
+            <label className="font-semibold text-base-content/80 mb-1 block">
               Cycle <span className="text-error">*</span>
             </label>
             <LocalSelect
@@ -116,7 +117,7 @@ export default function NewPayrollRunModal({
           </div>
 
           <div>
-            <label className=" font-semibold text-base-content/80 mb-1 block">
+            <label className="font-semibold text-base-content/80 mb-1 block">
               Pay date <span className="text-error">*</span>
             </label>
             <input
@@ -125,13 +126,13 @@ export default function NewPayrollRunModal({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, payDate: e.target.value }))
               }
-              className="input input-bordered w-full  rounded-xl bg-base-200/80"
+              className="input input-bordered w-full rounded-xl bg-base-200/80"
               required
             />
           </div>
 
           <div>
-            <label className=" font-semibold text-base-content/80 mb-1 block">
+            <label className="font-semibold text-base-content/80 mb-1 block">
               Scope
             </label>
             <LocalSelect
@@ -150,7 +151,7 @@ export default function NewPayrollRunModal({
         </div>
 
         <div>
-          <label className=" font-semibold text-base-content/80 mb-1 block">
+          <label className="font-semibold text-base-content/80 mb-1 block">
             Notes
           </label>
           <textarea
@@ -160,15 +161,14 @@ export default function NewPayrollRunModal({
             }
             rows={2}
             placeholder="Adjustments, bonuses, or approvals context..."
-            className="textarea textarea-bordered w-full  rounded-xl bg-base-200/80"
+            className="textarea textarea-bordered w-full rounded-xl bg-base-200/80"
           />
         </div>
 
-        <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3  text-base-content/80">
+        <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-base-content/80">
           <Sparkles className="size-4 text-primary shrink-0 mt-0.5" />
           <span>
-            Runs are created as drafts via the payroll controller and move
-            through calculate → approve → finalize → paid.
+            Runs move through calculate → submit → approve → finalize → paid.
           </span>
         </div>
 

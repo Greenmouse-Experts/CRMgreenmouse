@@ -14,23 +14,24 @@ const TABS = ["All", "Ready", "On hold"] as const;
 const getInitials = (name: string) =>
   name
     .split(" ")
+    .filter(Boolean)
     .map((part) => part[0])
     .join("")
     .slice(0, 2)
-    .toUpperCase();
+    .toUpperCase() || "EM";
 
 function getStatusBadge(status: PayslipStatus) {
   switch (status) {
     case "Paid":
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5  font-semibold text-emerald-700 border border-emerald-200">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700 border border-emerald-200">
           <span className="size-1.5 rounded-full bg-emerald-500" />
           Paid
         </span>
       );
     case "On hold":
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5  font-semibold text-amber-700 border border-amber-200">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700 border border-amber-200">
           <span className="size-1.5 rounded-full bg-amber-500" />
           On hold
         </span>
@@ -38,7 +39,7 @@ function getStatusBadge(status: PayslipStatus) {
     case "Ready":
     default:
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5  font-semibold text-blue-700 border border-blue-200">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-700 border border-blue-200">
           <span className="size-1.5 rounded-full bg-blue-500" />
           Ready
         </span>
@@ -64,6 +65,7 @@ export default function PayslipsTable({
       return (
         slip.employee.toLowerCase().includes(q) ||
         slip.department.toLowerCase().includes(q) ||
+        (slip.month ?? "").toLowerCase().includes(q) ||
         slip.id.toLowerCase().includes(q)
       );
     }
@@ -79,16 +81,13 @@ export default function PayslipsTable({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-base-content">
-              Payslips · Nov 2026
-            </h2>
-            <span className="badge badge-sm badge-ghost  font-semibold">
+            <h2 className="text-lg font-bold text-base-content">My payslips</h2>
+            <span className="badge badge-sm badge-ghost font-semibold">
               {filteredPayslips.length}
             </span>
           </div>
-          <p className=" text-base-content/80 mt-0.5">
-            Review calculated pay before release. Held payslips are skipped at
-            payout.
+          <p className="text-base-content/80 mt-0.5">
+            Review calculated pay breakdown and download PDF statements.
           </p>
         </div>
 
@@ -98,8 +97,8 @@ export default function PayslipsTable({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search employee, department..."
-            className="input input-sm input-bordered w-full pl-9  rounded-xl bg-base-200/80"
+            placeholder="Search employee, period..."
+            className="input input-sm input-bordered w-full pl-9 rounded-xl bg-base-200/80"
           />
         </div>
       </div>
@@ -110,7 +109,7 @@ export default function PayslipsTable({
             key={tab}
             type="button"
             onClick={() => setStatusFilter(tab)}
-            className={`px-3 py-1  font-semibold rounded-lg transition-all ${
+            className={`px-3 py-1 font-semibold rounded-lg transition-all ${
               statusFilter === tab
                 ? "bg-primary text-white shadow-2xs"
                 : "text-base-content/80 hover:bg-base-200"
@@ -128,7 +127,7 @@ export default function PayslipsTable({
       <div className="overflow-x-auto">
         <table className="table table-sm w-full">
           <thead>
-            <tr className="border-b border-base-200  font-semibold text-base-content/80">
+            <tr className="border-b border-base-200 font-semibold text-base-content/80">
               <th>Employee</th>
               <th>Gross</th>
               <th>Deductions</th>
@@ -137,7 +136,7 @@ export default function PayslipsTable({
               <th className="text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-base-200 ">
+          <tbody className="divide-y divide-base-200">
             {filteredPayslips.length === 0 ? (
               <tr>
                 <td
@@ -150,7 +149,8 @@ export default function PayslipsTable({
             ) : (
               filteredPayslips.map((slip) => {
                 const isExpanded = expandedId === slip.id;
-                const deductions = slip.tax + slip.pension + slip.loan;
+                const deductions =
+                  slip.totalDeductions ?? slip.tax + slip.pension + slip.loan;
 
                 return (
                   <Fragment key={slip.id}>
@@ -168,6 +168,7 @@ export default function PayslipsTable({
                               {slip.employee}
                             </div>
                             <div className="text-[11px] text-base-content/80">
+                              {slip.month ? `${slip.month} · ` : ""}
                               {slip.role} · {slip.department}
                             </div>
                           </div>

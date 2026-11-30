@@ -1,0 +1,297 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import apiClient from "./simpleApi";
+import {
+  downloadMyPayslipPdf,
+  downloadPayrollRunAudit,
+  toPayrollRunStatus,
+  toUiPayrollRun,
+  toUiPayslip,
+  useApprovePayrollRun,
+  useCalculatePayrollRun,
+  useCreateCompensation,
+  useCreatePayrollRun,
+  useCreateStatutoryRule,
+  useEmployeeCompensations,
+  useFinalizePayrollRun,
+  useMarkPayrollRunPaid,
+  useMyPayrollCompensation,
+  useMyPayrollOverview,
+  useMyPayslips,
+  usePayrollRun,
+  usePayrollRuns,
+  usePayrollSettings,
+  useStatutoryRules,
+  useSubmitPayrollRun,
+  useUpdatePayrollSettings,
+  useUpdateStatutoryRule,
+} from "./payrollApi";
+
+vi.mock("./simpleApi", () => ({
+  default: {
+    get: vi.fn(),
+    post: vi.fn(),
+    put: vi.fn(),
+    patch: vi.fn(),
+  },
+}));
+
+const createWrapper = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  return ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client: queryClient }, children);
+};
+
+describe("payrollApi", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("maps backend run statuses including Calculated and Finalized", () => {
+    expect(toPayrollRunStatus("draft")).toBe("Draft");
+    expect(toPayrollRunStatus("calculated")).toBe("Calculated");
+    expect(toPayrollRunStatus("submitted")).toBe("Pending Approval");
+    expect(toPayrollRunStatus("pending_approval")).toBe("Pending Approval");
+    expect(toPayrollRunStatus("approved")).toBe("Approved");
+    expect(toPayrollRunStatus("finalized")).toBe("Finalized");
+    expect(toPayrollRunStatus("paid")).toBe("Paid");
+    expect(toPayrollRunStatus("cancelled")).toBe("Cancelled");
+  });
+
+  it("normalizes runs and payslips defensively", () => {
+    const uiRun = toUiPayrollRun({
+      id: "run-1",
+      periodStart: "2026-11-01",
+      periodEnd: "2026-11-30",
+      payDate: "2026-11-28",
+      status: "finalized",
+      totalGross: "9272000.00",
+      totalNet: "7049440.00",
+      employeeCount: 12,
+      createdBy: { firstName: "Grace", lastName: "Danjuma" },
+      items: [
+        {
+          id: "item-1",
+          employee: { firstName: "Amara", lastName: "Okafor" },
+          basicSalary: "780000",
+          allowances: [{ name: "Housing", amount: 90000 }],
+          gross: "870000",
+          tax: "130000",
+          pension: "69600",
+          netPay: "670400",
+          status: "ready",
+        },
+      ],
+    });
+
+    expect(uiRun.status).toBe("Finalized");
+    expect(uiRun.gross).toBe(9272000);
+    expect(uiRun.net).toBe(7049440);
+    expect(uiRun.deductions).toBe(2222560);
+    expect(uiRun.employees).toBe(12);
+    expect(uiRun.preparedBy).toBe("Grace Danjuma");
+    expect(uiRun.items?.[0].employee).toBe("Amara Okafor");
+    expect(uiRun.items?.[0].allowances).toBe(90000);
+
+    const uiSlip = toUiPayslip({
+      itemId: "item-9",
+      employeeName: "Tunde Adeyemi",
+      periodStart: "2026-11-01",
+      grossPay: 975000,
+      totalDeductions: 224250,
+      netPay: 750750,
+      bankAccountNumber: "0123457734",
+      status: "paid",
+    });
+
+    expect(uiSlip.id).toBe("item-9");
+    expect(uiSlip.employee).toBe("Tunde Adeyemi");
+    expect(uiSlip.status).toBe("Paid");
+    expect(uiSlip.accountMasked).toBe("•••• 7734");
+  });
+
+  it("executes settings, rules, and compensation queries and mutations", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { data: [] } } as any);
+    vi.mocked(apiClient.put).mockResolvedValue({ data: { data: {} } } as any);
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { data: {} } } as any);
+    vi.mocked(apiClient.patch).mockResolvedValue({ data: { data: {} } } as any);
+
+    const wrapper = createWrapper();
+    renderHook(() => usePayrollSettings(), { wrapper });
+    renderHook(() => useStatutoryRules(), { wrapper });
+    renderHook(() => useEmployeeCompensations("emp-1"), { wrapper });
+
+    const { result: updateSettings } = renderHook(
+      () => useUpdatePayrollSettings(),
+      { wrapper },
+    );
+    const { result: createRule } = renderHook(
+      () => useCreateStatutoryRule(),
+      { wrapper },
+    );
+    const { result: updateRule } = renderHook(
+      () => useUpdateStatutoryRule(),
+      { wrapper },
+    );
+    const { result: createComp } = renderHook(
+      () => useCreateCompensation(),
+      { wrapper },
+    );
+
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenCalledWith(
+        "/payroll/employees/emp-1/compensations",
+      ),
+    );
+    expect(apiClient.get).toHaveBeenCalledWith("/payroll/settings");
+    expect(apiClient.get).toHaveBeenCalledWith("/payroll/statutory-rules");
+
+    await updateSettings.current.mutateAsync({
+      jurisdiction: "NG",
+      currency: "NGN",
+      payFrequency: "monthly",
+    });
+    expect(apiClient.put).toHaveBeenCalledWith("/payroll/settings", {
+      jurisdiction: "NG",
+      currency: "NGN",
+      payFrequency: "monthly",
+    });
+
+    await createRule.current.mutateAsync({
+      name: "Pension",
+      calculationType: "percentage",
+      basis: "basic",
+      rate: "8",
+      fixedAmount: 0,
+      isActive: true,
+    });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/statutory-rules", {
+      name: "Pension",
+      calculationType: "percentage",
+      basis: "basic",
+      rate: "8",
+      fixedAmount: 0,
+      isActive: true,
+    });
+
+    await updateRule.current.mutateAsync({
+      id: "rule-1",
+      name: "Pension Updated",
+      isActive: false,
+    });
+    expect(apiClient.patch).toHaveBeenCalledWith(
+      "/payroll/statutory-rules/rule-1",
+      {
+        name: "Pension Updated",
+        isActive: false,
+      },
+    );
+
+    await createComp.current.mutateAsync({
+      employeeId: "emp-1",
+      effectiveFrom: "2026-11-20",
+      basicSalary: 500000,
+    });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/compensations", {
+      employeeId: "emp-1",
+      effectiveFrom: "2026-11-20",
+      basicSalary: 500000,
+    });
+  });
+
+  it("executes complete run lifecycle and blob downloads", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { data: {} } } as any);
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { data: {} } } as any);
+
+    const wrapper = createWrapper();
+    renderHook(() => usePayrollRuns(), { wrapper });
+    renderHook(() => usePayrollRun("run-1"), { wrapper });
+    renderHook(() => useMyPayslips(), { wrapper });
+    renderHook(() => useMyPayrollOverview(), { wrapper });
+    renderHook(() => useMyPayrollCompensation(), { wrapper });
+
+    const { result: createRun } = renderHook(() => useCreatePayrollRun(), {
+      wrapper,
+    });
+    const { result: calculateRun } = renderHook(
+      () => useCalculatePayrollRun(),
+      { wrapper },
+    );
+    const { result: submitRun } = renderHook(() => useSubmitPayrollRun(), {
+      wrapper,
+    });
+    const { result: approveRun } = renderHook(() => useApprovePayrollRun(), {
+      wrapper,
+    });
+    const { result: finalizeRun } = renderHook(() => useFinalizePayrollRun(), {
+      wrapper,
+    });
+    const { result: markPaid } = renderHook(() => useMarkPayrollRunPaid(), {
+      wrapper,
+    });
+
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenCalledWith("/payroll/my/compensation"),
+    );
+    expect(apiClient.get).toHaveBeenCalledWith("/payroll/runs");
+    expect(apiClient.get).toHaveBeenCalledWith("/payroll/runs/run-1");
+    expect(apiClient.get).toHaveBeenCalledWith("/payroll/my/payslips");
+    expect(apiClient.get).toHaveBeenCalledWith("/payroll/my/overview");
+
+    await createRun.current.mutateAsync({
+      periodStart: "2026-11-01",
+      periodEnd: "2026-11-30",
+      payDate: "2026-11-28",
+    });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs", {
+      periodStart: "2026-11-01",
+      periodEnd: "2026-11-30",
+      payDate: "2026-11-28",
+    });
+
+    await calculateRun.current.mutateAsync({ id: "run-1" });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs/run-1/calculate");
+
+    await submitRun.current.mutateAsync({ id: "run-1" });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs/run-1/submit");
+
+    await approveRun.current.mutateAsync({ id: "run-1" });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs/run-1/approve");
+
+    await finalizeRun.current.mutateAsync({ id: "run-1" });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs/run-1/finalize");
+
+    await markPaid.current.mutateAsync({
+      id: "run-1",
+      paymentReference: "PR-1-PAY",
+      paidAt: "2026-11-28T09:00:00.000Z",
+    });
+    expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs/run-1/paid", {
+      paymentReference: "PR-1-PAY",
+      paidAt: "2026-11-28T09:00:00.000Z",
+    });
+
+    const blob = new Blob(["test"]);
+    vi.mocked(apiClient.get).mockResolvedValue({ data: blob } as any);
+
+    await downloadPayrollRunAudit("run-1");
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/payroll/runs/run-1/download-audit",
+      { responseType: "blob" },
+    );
+
+    await downloadMyPayslipPdf("item-1");
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/payroll/my/payslips/item-1/pdf",
+      { responseType: "blob" },
+    );
+  });
+});

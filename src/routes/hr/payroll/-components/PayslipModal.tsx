@@ -8,12 +8,14 @@ interface PayslipModalProps {
   payslip: Payslip | null;
   onClose: () => void;
   onDownload: (payslip: Payslip) => void;
+  isDownloading?: boolean;
 }
 
 export default function PayslipModal({
   payslip,
   onClose,
   onDownload,
+  isDownloading = false,
 }: PayslipModalProps) {
   const modalRef = useRef<ModalHandle>(null);
 
@@ -29,7 +31,8 @@ export default function PayslipModal({
     return <Modal ref={modalRef} title="Payslip" onClose={onClose} />;
   }
 
-  const deductions = payslip.tax + payslip.pension + payslip.loan;
+  const deductions =
+    payslip.totalDeductions ?? payslip.tax + payslip.pension + payslip.loan;
 
   return (
     <Modal
@@ -43,15 +46,16 @@ export default function PayslipModal({
           <div className="text-sm font-bold text-base-content">
             {payslip.employee}
           </div>
-          <div className=" text-base-content/80">
+          <div className="text-base-content/80">
             {payslip.role} · {payslip.department}
           </div>
           <div className="mt-1 text-[11px] text-base-content/80">
-            {payslip.bank} {payslip.accountMasked} · Nov 2026
+            {payslip.bank} {payslip.accountMasked}
+            {payslip.month ? ` · ${payslip.month}` : ""}
           </div>
         </div>
 
-        <div className="space-y-1.5 ">
+        <div className="space-y-1.5">
           <div className="flex items-center justify-between py-1">
             <span className="text-base-content/80">Base salary</span>
             <span className="font-semibold text-base-content">
@@ -90,7 +94,7 @@ export default function PayslipModal({
             </span>
           </div>
           <div className="flex items-center justify-between py-1 text-rose-600">
-            <span>Pension (8%)</span>
+            <span>Pension</span>
             <span className="font-semibold">
               −{formatCurrency(payslip.pension)}
             </span>
@@ -112,7 +116,7 @@ export default function PayslipModal({
         </div>
 
         <div className="flex items-center justify-between rounded-xl bg-primary/5 border border-primary/20 p-4">
-          <span className=" font-semibold uppercase tracking-wider text-base-content/80">
+          <span className="font-semibold uppercase tracking-wider text-base-content/80">
             Net pay
           </span>
           <span className="text-lg font-bold text-primary">
@@ -130,11 +134,12 @@ export default function PayslipModal({
           </button>
           <button
             type="button"
+            disabled={isDownloading}
             onClick={() => onDownload(payslip)}
             className="btn btn-sm bg-primary text-white hover:bg-primary/90 rounded-xl px-5 gap-1.5"
           >
             <Download className="size-3.5" />
-            <span>Download PDF</span>
+            <span>{isDownloading ? "Downloading..." : "Download PDF"}</span>
           </button>
         </div>
       </div>

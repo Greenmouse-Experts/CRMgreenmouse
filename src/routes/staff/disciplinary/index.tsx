@@ -32,8 +32,8 @@ function RouteComponent() {
         description="View formal disciplinary cases opened for your profile and monitor live status updates from HR."
       />
 
-      <div className="flex items-center gap-3 rounded-xl bg-amber-500/10 border border-amber-500/20 p-4 sm:text-sm font-medium text-amber-900 dark:text-amber-200 shadow-2xs">
-        <ShieldAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+      <div className="alert alert-dash alert-info">
+        <ShieldAlert className="" />
         <span>
           Confidential record — Only cases linked to your employee profile are
           shown here. Status and stage updates appear automatically as HR

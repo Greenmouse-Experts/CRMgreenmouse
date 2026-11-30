@@ -6,20 +6,23 @@ import PayrollRunsTable from "./-components/PayrollRunsTable";
 import PayslipsTable from "./-components/PayslipsTable";
 import PayrollConfigSection from "./-components/PayrollConfigSection";
 import NewPayrollRunModal from "./-components/NewPayrollRunModal";
-import { formatCurrency } from "./-components/payrollData";
-import type {
-  PayrollCycle,
-  PayrollRun,
-  Payslip,
-} from "./-components/types";
+import PayrollRunDetailModal from "./-components/PayrollRunDetailModal";
+import MarkPayrollPaidModal from "./-components/MarkPayrollPaidModal";
+import PayslipModal from "./-components/PayslipModal";
+import type { PayrollRun, Payslip } from "./-components/types";
 import {
   usePayrollRuns,
   useMyPayslips,
   useCreatePayrollRun,
   useCalculatePayrollRun,
+  useSubmitPayrollRun,
   useApprovePayrollRun,
+  useFinalizePayrollRun,
   useMarkPayrollRunPaid,
-  toPayrollRunStatus,
+  useDownloadPayrollAudit,
+  useDownloadMyPayslipPdf,
+  toUiPayrollRun,
+  toUiPayslip,
 } from "@/api/payrollApi";
 import { extract_message } from "@/helpers/auth";
 import { Download, Play, Plus } from "lucide-react";
@@ -29,16 +32,34 @@ export const Route = createFileRoute("/hr/payroll/")({
   component: RouteComponent,
 });
 
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 function RouteComponent() {
   const [newRunOpen, setNewRunOpen] = useState(false);
+  const [selectedRun, setSelectedRun] = useState<PayrollRun | null>(null);
+  const [markPaidRun, setMarkPaidRun] = useState<PayrollRun | null>(null);
+  const [selectedPayslip, setSelectedPayslip] = useState<Payslip | null>(null);
 
   const runsQuery = usePayrollRuns();
   const payslipsQuery = useMyPayslips();
 
   const createRunMutation = useCreatePayrollRun();
   const calculateRunMutation = useCalculatePayrollRun();
+  const submitRunMutation = useSubmitPayrollRun();
   const approveRunMutation = useApprovePayrollRun();
+  const finalizeRunMutation = useFinalizePayrollRun();
   const markPaidMutation = useMarkPayrollRunPaid();
+  const downloadAuditMutation = useDownloadPayrollAudit();
+  const downloadPayslipPdfMutation = useDownloadMyPayslipPdf();
 
   const [cancelledRuns, setCancelledRuns] = useState<Record<string, boolean>>(
     {},
@@ -46,26 +67,14 @@ function RouteComponent() {
   const [holds, setHolds] = useState<Record<string, boolean>>({});
 
   const runs = useMemo<PayrollRun[]>(() => {
-    const base = (runsQuery.data ?? []).map((r) => ({
-      id: r.id,
-      period: r.period ?? "",
-      cycle: (r.cycle as PayrollCycle) ?? "Monthly",
-      payDate: r.payDate ?? "",
-      employees: (r.employees as number) ?? 0,
-      gross: (r.gross as number) ?? 0,
-      deductions: (r.deductions as number) ?? 0,
-      net: (r.net as number) ?? 0,
-      status: toPayrollRunStatus(r.status) as PayrollRun["status"],
-      preparedBy: (r.preparedBy as string) ?? "",
-      notes: r.notes as string | undefined,
-    }));
+    const base = (runsQuery.data ?? []).map((r) => toUiPayrollRun(r));
     return base.map((r) =>
       cancelledRuns[r.id] ? { ...r, status: "Cancelled" } : r,
     );
   }, [runsQuery.data, cancelledRuns]);
 
   const payslips = useMemo<Payslip[]>(() => {
-    const base = (payslipsQuery.data as Payslip[] | undefined) ?? [];
+    const base = (payslipsQuery.data ?? []).map((p) => toUiPayslip(p));
     return base.map((p) =>
       p.id in holds ? { ...p, status: holds[p.id] ? "On hold" : "Ready" } : p,
     );
@@ -83,55 +92,86 @@ function RouteComponent() {
         error: (error) => extract_message(error as never),
       });
       setNewRunOpen(false);
+      return true;
     } catch {
-      // Error toast shown by toast.promise.
+      return false;
+    }
+  };
+
+  const handleCalculateRun = async (id: string) => {
+    try {
+      await toast.promise(calculateRunMutation.mutateAsync({ id }), {
+        loading: "Calculating payroll run...",
+        success: "Payroll run calculated",
+        error: (error) => extract_message(error as never),
+      });
+    } catch {
+      // Handled by toast.promise
     }
   };
 
   const handleProcessRun = () => {
     const activeRun = runs.find((r) =>
-      ["Draft", "Pending Approval"].includes(r.status),
+      ["Draft", "Calculated"].includes(r.status),
     );
     if (!activeRun) {
-      toast.info("No draft or pending payroll run to process.");
+      toast.info("No draft payroll run available to calculate.");
       return;
     }
-    toast.promise(calculateRunMutation.mutateAsync({ id: activeRun.id }), {
-      loading: "Calculating payroll run...",
-      success: "Payroll run calculated",
-      error: (error) => extract_message(error as never),
-    });
+    void handleCalculateRun(activeRun.id);
   };
 
-  const handleSubmitRun = (id: string) => {
-    toast.promise(calculateRunMutation.mutateAsync({ id }), {
-      loading: "Calculating payroll run...",
-      success: "Payroll run submitted for approval",
-      error: (error) => extract_message(error as never),
-    });
+  const handleSubmitRun = async (id: string) => {
+    try {
+      await toast.promise(submitRunMutation.mutateAsync({ id }), {
+        loading: "Submitting payroll run...",
+        success: "Payroll run submitted for approval",
+        error: (error) => extract_message(error as never),
+      });
+    } catch {
+      // Handled by toast.promise
+    }
   };
 
-  const handleApproveRun = (id: string) => {
-    toast.promise(approveRunMutation.mutateAsync({ id }), {
-      loading: "Approving payroll run...",
-      success: "Payroll run approved by finance",
-      error: (error) => extract_message(error as never),
-    });
+  const handleApproveRun = async (id: string) => {
+    try {
+      await toast.promise(approveRunMutation.mutateAsync({ id }), {
+        loading: "Approving payroll run...",
+        success: "Payroll run approved by finance",
+        error: (error) => extract_message(error as never),
+      });
+    } catch {
+      // Handled by toast.promise
+    }
   };
 
-  const handleMarkPaid = (id: string) => {
-    toast.promise(
-      markPaidMutation.mutateAsync({
-        id,
-        paymentReference: `PR-${id} payment`,
-        paidAt: new Date().toISOString(),
-      }),
-      {
+  const handleFinalizeRun = async (id: string) => {
+    try {
+      await toast.promise(finalizeRunMutation.mutateAsync({ id }), {
+        loading: "Finalizing payroll run...",
+        success: "Payroll run finalized and locked for payment",
+        error: (error) => extract_message(error as never),
+      });
+    } catch {
+      // Handled by toast.promise
+    }
+  };
+
+  const handleConfirmMarkPaid = async (payload: {
+    id: string;
+    paymentReference: string;
+    paidAt: string;
+  }) => {
+    try {
+      await toast.promise(markPaidMutation.mutateAsync(payload), {
         loading: "Recording payment...",
         success: "Payroll marked as paid and disbursed",
         error: (error) => extract_message(error as never),
-      },
-    );
+      });
+      setMarkPaidRun(null);
+    } catch {
+      // Handled by toast.promise
+    }
   };
 
   const handleCancelRun = (id: string) => {
@@ -139,8 +179,32 @@ function RouteComponent() {
     toast.info("Payroll run cancelled");
   };
 
-  const handleViewPayslips = (id: string) => {
-    toast.info(`Viewing payslips for run ${id}`);
+  const handleDownloadAudit = async (id: string) => {
+    try {
+      const blob = await toast.promise(
+        downloadAuditMutation.mutateAsync({ id }),
+        {
+          loading: "Downloading payroll audit schedule...",
+          success: "Payroll audit downloaded",
+          error: (error) => extract_message(error as never),
+        },
+      );
+      if (blob instanceof Blob) {
+        triggerBlobDownload(blob, `payroll-audit-${id}.csv`);
+      }
+    } catch {
+      // Handled by toast.promise
+    }
+  };
+
+  const handleExportSchedule = () => {
+    const targetRun =
+      selectedRun ?? runs.find((r) => r.status !== "Cancelled") ?? runs[0];
+    if (!targetRun) {
+      toast.info("No payroll run available to export.");
+      return;
+    }
+    void handleDownloadAudit(targetRun.id);
   };
 
   const handleToggleHold = (id: string) => {
@@ -154,18 +218,31 @@ function RouteComponent() {
     );
   };
 
-  const handleViewPayslip = (payslip: Payslip) => {
-    const deductions = payslip.gross - payslip.netPay;
-    toast.info(`Payslip for ${payslip.employee}`, {
-      description: `Gross: ${formatCurrency(payslip.gross)} · Deductions: ${formatCurrency(deductions)} · Net: ${formatCurrency(payslip.netPay)}`,
-    });
+  const handleDownloadPayslipPdf = async (payslip: Payslip) => {
+    try {
+      const blob = await toast.promise(
+        downloadPayslipPdfMutation.mutateAsync({ itemId: payslip.id }),
+        {
+          loading: "Downloading payslip PDF...",
+          success: "Payslip PDF downloaded",
+          error: (error) => extract_message(error as never),
+        },
+      );
+      if (blob instanceof Blob) {
+        triggerBlobDownload(blob, `payslip-${payslip.id}.pdf`);
+      }
+    } catch {
+      // Handled by toast.promise
+    }
   };
 
-  const handleExportSchedule = () => {
-    toast.success("Bank payment schedule downloaded", {
-      description: "Payroll batch CSV file ready for corporate banking upload.",
-    });
-  };
+  const isRunMutating =
+    calculateRunMutation.isPending ||
+    submitRunMutation.isPending ||
+    approveRunMutation.isPending ||
+    finalizeRunMutation.isPending ||
+    markPaidMutation.isPending ||
+    downloadAuditMutation.isPending;
 
   return (
     <div className="space-y-6 pb-12">
@@ -178,6 +255,7 @@ function RouteComponent() {
           <button
             type="button"
             onClick={handleExportSchedule}
+            disabled={downloadAuditMutation.isPending}
             className="btn btn-sm btn-ghost border border-base-200 rounded-xl px-3 font-medium gap-1.5"
           >
             <Download className="size-4" />
@@ -194,6 +272,7 @@ function RouteComponent() {
           <button
             type="button"
             onClick={handleProcessRun}
+            disabled={calculateRunMutation.isPending}
             className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-4 font-medium gap-1.5 shadow-sm shadow-primary/20"
           >
             <Play className="size-4" />
@@ -208,11 +287,14 @@ function RouteComponent() {
       {/* Payroll Runs History / Management */}
       <PayrollRunsTable
         runs={runs}
+        onCalculateRun={handleCalculateRun}
         onSubmitRun={handleSubmitRun}
         onApproveRun={handleApproveRun}
-        onMarkPaid={handleMarkPaid}
+        onFinalizeRun={handleFinalizeRun}
+        onMarkPaid={setMarkPaidRun}
         onCancelRun={handleCancelRun}
-        onViewPayslips={handleViewPayslips}
+        onViewRun={setSelectedRun}
+        onDownloadAudit={handleDownloadAudit}
       />
 
       {/* 2-Column Responsive Layout: Payslips Breakdown & Config Rules */}
@@ -220,7 +302,7 @@ function RouteComponent() {
         <div className="lg:col-span-2">
           <PayslipsTable
             payslips={payslips}
-            onViewPayslip={handleViewPayslip}
+            onViewPayslip={setSelectedPayslip}
             onToggleHold={handleToggleHold}
           />
         </div>
@@ -234,6 +316,32 @@ function RouteComponent() {
         onClose={() => setNewRunOpen(false)}
         isPending={createRunMutation.isPending}
         onSubmitRun={handleNewRun}
+      />
+
+      <PayrollRunDetailModal
+        run={selectedRun}
+        onClose={() => setSelectedRun(null)}
+        onCalculateRun={handleCalculateRun}
+        onSubmitRun={handleSubmitRun}
+        onApproveRun={handleApproveRun}
+        onFinalizeRun={handleFinalizeRun}
+        onRequestMarkPaid={setMarkPaidRun}
+        onDownloadAudit={handleDownloadAudit}
+        isMutating={isRunMutating}
+      />
+
+      <MarkPayrollPaidModal
+        run={markPaidRun}
+        isPending={markPaidMutation.isPending}
+        onClose={() => setMarkPaidRun(null)}
+        onConfirm={handleConfirmMarkPaid}
+      />
+
+      <PayslipModal
+        payslip={selectedPayslip}
+        onClose={() => setSelectedPayslip(null)}
+        onDownload={handleDownloadPayslipPdf}
+        isDownloading={downloadPayslipPdfMutation.isPending}
       />
     </div>
   );

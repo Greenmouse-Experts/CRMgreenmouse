@@ -15,7 +15,10 @@ interface PayrollStatsProps {
 
 export default function PayrollStats({ runs, payslips }: PayrollStatsProps) {
   const activeRun =
+    runs.find((r) => r.status === "Finalized") ??
+    runs.find((r) => r.status === "Approved") ??
     runs.find((r) => r.status === "Pending Approval") ??
+    runs.find((r) => r.status === "Calculated") ??
     runs.find((r) => r.status === "Draft") ??
     runs[0];
 
@@ -64,7 +67,7 @@ export default function PayrollStats({ runs, payslips }: PayrollStatsProps) {
         value={
           <div className="flex items-baseline gap-1.5">
             <span>{pendingApprovals + onHold}</span>
-            <span className=" font-normal text-base-content/80">items</span>
+            <span className="font-normal text-base-content/80">items</span>
           </div>
         }
         desc={
