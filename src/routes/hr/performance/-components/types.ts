@@ -4,15 +4,44 @@ export type AppraisalStatus =
   | "In Progress"
   | "Pending";
 
+export function toAppraisalStatus(status?: string): AppraisalStatus {
+  const s = (status ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+  if (!s) return "Pending";
+  if (s.includes("goal")) return "Goal Setting";
+  if (
+    s.includes("complete") ||
+    s === "signed_off" ||
+    s === "closed" ||
+    s === "done"
+  ) {
+    return "Completed";
+  }
+  if (
+    s.includes("self") ||
+    s.includes("manager") ||
+    s.includes("calibrat") ||
+    s.includes("progress") ||
+    s.includes("review")
+  ) {
+    return "In Progress";
+  }
+  return "Pending";
+}
+
 export interface AppraisalRecord {
   id: string;
   employee: string;
   reviewer: string;
   rating: string;
   status: AppraisalStatus;
+  rawStatus?: string;
   cycle: string;
   selfScore?: string;
   managerScore?: string;
+  calibratedScore?: string;
+  selfAssessment?: string;
+  managerComments?: string;
+  signOffFeedback?: string;
 }
 
 export interface TeamGoal {

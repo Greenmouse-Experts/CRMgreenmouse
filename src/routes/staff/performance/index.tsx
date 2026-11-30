@@ -14,7 +14,10 @@ import {
   filterPersonalAppraisals,
   filterPersonalGoals,
 } from "../-components/staffScoping";
-import type { TeamGoal } from "@/routes/hr/performance/-components/types";
+import {
+  toAppraisalStatus,
+  type TeamGoal,
+} from "@/routes/hr/performance/-components/types";
 import {
   usePerformanceAppraisals,
   usePerformanceCycles,
@@ -42,8 +45,9 @@ function resolveStepIndex(cycleStatus?: string): number {
 
 function RouteComponent() {
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
-  const [selectedAppraisal, setSelectedAppraisal] =
-    useState<PersonalAppraisalItem | null>(null);
+  const [selectedAppraisalId, setSelectedAppraisalId] = useState<string | null>(
+    null,
+  );
 
   const { identity, isLoading: identityLoading } = useCurrentStaffIdentity();
   const cyclesQuery = usePerformanceCycles();
@@ -95,19 +99,23 @@ function RouteComponent() {
       employee: a.employee ?? identity.fullName,
       reviewer: a.reviewer ?? "Line Manager",
       rating: a.rating != null ? String(a.rating) : "—",
-      status: (a.status as PersonalAppraisalItem["status"]) ?? "Pending",
+      status: toAppraisalStatus(a.status),
+      rawStatus: a.rawStatus ?? a.status,
       cycle: a.cycle ?? currentCycle?.name ?? "Current Cycle",
       selfScore: a.selfScore != null ? String(a.selfScore) : undefined,
       managerScore: a.managerScore != null ? String(a.managerScore) : undefined,
+      calibratedScore:
+        a.calibratedScore != null ? String(a.calibratedScore) : undefined,
       selfAssessment: a.selfAssessment,
       managerComments: a.managerComments,
+      signOffFeedback: a.signOffFeedback,
     }));
-  }, [
-    appraisalsQuery.data,
-    identity,
-    selectedCycleId,
-    currentCycle?.name,
-  ]);
+  }, [appraisalsQuery.data, identity, selectedCycleId, currentCycle?.name]);
+
+  const selectedAppraisal = useMemo(
+    () => personalAppraisals.find((a) => a.id === selectedAppraisalId) ?? null,
+    [personalAppraisals, selectedAppraisalId],
+  );
 
   const handleUpdateGoalProgress = async ({
     goalId,
@@ -204,13 +212,13 @@ function RouteComponent() {
         />
         <PersonalAppraisalsSection
           appraisals={personalAppraisals}
-          onSelectAppraisal={(a) => setSelectedAppraisal(a)}
+          onSelectAppraisal={(a) => setSelectedAppraisalId(a.id)}
         />
       </div>
 
       <AppraisalDetailModal
         isOpen={Boolean(selectedAppraisal)}
-        onClose={() => setSelectedAppraisal(null)}
+        onClose={() => setSelectedAppraisalId(null)}
         appraisal={selectedAppraisal}
       />
     </div>

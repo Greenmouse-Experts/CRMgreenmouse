@@ -9,8 +9,13 @@ import TeamGoalsSection from "./-components/TeamGoalsSection";
 import AppraisalsTable from "./-components/AppraisalsTable";
 import AssignGoalModal from "./-components/AssignGoalModal";
 import CreateCycleModal from "./-components/CreateCycleModal";
+import HrAppraisalModal from "./-components/HrAppraisalModal";
 import { REVIEW_CYCLE_STEPS } from "./-components/performanceData";
-import type { AppraisalRecord, TeamGoal } from "./-components/types";
+import {
+  toAppraisalStatus,
+  type AppraisalRecord,
+  type TeamGoal,
+} from "./-components/types";
 import { CalendarPlus, Target } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -40,35 +45,13 @@ function resolveStepIndex(cycleStatus?: string): number {
   return 0;
 }
 
-/** Map the raw workflow status (e.g. "goal_setting") to the UI label. */
-function toAppraisalStatus(status?: string): AppraisalRecord["status"] {
-  const s = (status ?? "").toLowerCase().replace(/[\s-]+/g, "_");
-  if (!s) return "Pending";
-  if (s.includes("goal")) return "Goal Setting";
-  if (
-    s.includes("complete") ||
-    s === "signed_off" ||
-    s === "closed" ||
-    s === "done"
-  ) {
-    return "Completed";
-  }
-  if (
-    s.includes("self") ||
-    s.includes("manager") ||
-    s.includes("calibrat") ||
-    s.includes("progress") ||
-    s.includes("review")
-  ) {
-    return "In Progress";
-  }
-  return "Pending";
-}
-
 function RouteComponent() {
   const [isAssignGoalOpen, setIsAssignGoalOpen] = useState(false);
   const [isCreateCycleOpen, setIsCreateCycleOpen] = useState(false);
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
+  const [selectedAppraisalId, setSelectedAppraisalId] = useState<string | null>(
+    null,
+  );
 
   const cyclesQuery = usePerformanceCycles();
   const appraisalsQuery = usePerformanceAppraisals();
@@ -98,10 +81,39 @@ function RouteComponent() {
     return map;
   }, [employeeOptions]);
 
+  const mappedAppraisals = useMemo<AppraisalRecord[]>(() => {
+    return (appraisalsQuery.data ?? []).map((a) => ({
+      id: a.id,
+      employee:
+        a.employee ||
+        (a.employeeId ? employeeNameMap[a.employeeId] : undefined) ||
+        a.employeeId ||
+        "Unknown",
+      reviewer: a.reviewer || "—",
+      rating:
+        a.rating === null || a.rating === undefined || a.rating === ""
+          ? "—"
+          : String(a.rating),
+      status: toAppraisalStatus(a.status),
+      rawStatus: a.rawStatus ?? a.status,
+      cycle: a.cycle ?? "",
+      selfScore: a.selfScore != null ? String(a.selfScore) : undefined,
+      managerScore: a.managerScore != null ? String(a.managerScore) : undefined,
+      calibratedScore:
+        a.calibratedScore != null ? String(a.calibratedScore) : undefined,
+      selfAssessment: a.selfAssessment,
+      managerComments: a.managerComments,
+      signOffFeedback: a.signOffFeedback,
+    }));
+  }, [appraisalsQuery.data, employeeNameMap]);
+
+  const selectedAppraisal = useMemo(
+    () => mappedAppraisals.find((a) => a.id === selectedAppraisalId) ?? null,
+    [mappedAppraisals, selectedAppraisalId],
+  );
+
   const handleSelectAppraisal = (appraisal: AppraisalRecord) => {
-    toast.info(`${appraisal.employee} · ${appraisal.cycle || "Review"}`, {
-      description: `Reviewer: ${appraisal.reviewer} · Status: ${appraisal.status} · Rating: ${appraisal.rating}`,
-    });
+    setSelectedAppraisalId(appraisal.id);
   };
 
   const handleAdvanceCycleStage = async (cycleId: string) => {
@@ -204,45 +216,23 @@ function RouteComponent() {
 
                 <QueryCompLayout query={appraisalsQuery}>
                   {(appraisalsData) => {
-                    const filteredAppraisals = selectedCycleId
-                      ? appraisalsData.filter(
-                          (a) =>
-                            !a.cycle ||
-                            !activeCycle?.name ||
-                            a.cycle.toLowerCase() ===
-                              activeCycle.name.toLowerCase() ||
-                            a.cycleId === selectedCycleId,
-                        )
-                      : appraisalsData;
+                    const filteredIds = new Set(
+                      (selectedCycleId
+                        ? appraisalsData.filter(
+                            (a) =>
+                              !a.cycle ||
+                              !activeCycle?.name ||
+                              a.cycle.toLowerCase() ===
+                                activeCycle.name.toLowerCase() ||
+                              a.cycleId === selectedCycleId,
+                          )
+                        : appraisalsData
+                      ).map((a) => a.id),
+                    );
 
-                    const appraisals: AppraisalRecord[] =
-                      filteredAppraisals.map((a) => ({
-                        id: a.id,
-                        employee:
-                          a.employee ||
-                          (a.employeeId
-                            ? employeeNameMap[a.employeeId]
-                            : undefined) ||
-                          a.employeeId ||
-                          "Unknown",
-                        reviewer: a.reviewer || "—",
-                        rating:
-                          a.rating === null ||
-                          a.rating === undefined ||
-                          a.rating === ""
-                            ? "—"
-                            : String(a.rating),
-                        status: toAppraisalStatus(a.status),
-                        cycle: a.cycle ?? "",
-                        selfScore:
-                          a.selfScore != null
-                            ? String(a.selfScore)
-                            : undefined,
-                        managerScore:
-                          a.managerScore != null
-                            ? String(a.managerScore)
-                            : undefined,
-                      }));
+                    const appraisals = mappedAppraisals.filter((a) =>
+                      filteredIds.has(a.id),
+                    );
 
                     return (
                       <AppraisalsTable
@@ -274,6 +264,12 @@ function RouteComponent() {
         onCreated={(cycleId) => {
           if (cycleId) setSelectedCycleId(cycleId);
         }}
+      />
+
+      <HrAppraisalModal
+        isOpen={Boolean(selectedAppraisal)}
+        onClose={() => setSelectedAppraisalId(null)}
+        appraisal={selectedAppraisal}
       />
     </div>
   );

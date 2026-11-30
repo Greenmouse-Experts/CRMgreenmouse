@@ -1,5 +1,5 @@
 import type { AppraisalRecord, AppraisalStatus } from "./types";
-import { UserCheck } from "lucide-react";
+import { Eye, UserCheck } from "lucide-react";
 
 interface AppraisalsTableProps {
   appraisals: AppraisalRecord[];
@@ -87,7 +87,8 @@ export default function AppraisalsTable({
                 <th>Employee</th>
                 <th>Reviewer</th>
                 <th>Rating</th>
-                <th className="text-right">Status</th>
+                <th>Status</th>
+                {onSelectAppraisal && <th className="text-right">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-base-200 ">
@@ -129,7 +130,23 @@ export default function AppraisalsTable({
                     )}
                   </td>
 
-                  <td className="text-right">{getStatusBadge(item.status)}</td>
+                  <td>{getStatusBadge(item.status)}</td>
+
+                  {onSelectAppraisal && (
+                    <td className="text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAppraisal(item);
+                        }}
+                        className="btn btn-xs btn-ghost rounded-lg gap-1 text-base-content/80 hover:text-primary"
+                      >
+                        <Eye className="size-3.5" />
+                        <span>Manage</span>
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

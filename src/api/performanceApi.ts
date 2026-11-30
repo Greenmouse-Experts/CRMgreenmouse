@@ -35,12 +35,15 @@ export interface PerformanceAppraisal {
   reviewer?: string;
   rating?: number | string;
   status?: string;
+  rawStatus?: string;
   cycle?: string;
   cycleId?: string;
   selfScore?: number | string;
   managerScore?: number | string;
+  calibratedScore?: number | string;
   selfAssessment?: string;
   managerComments?: string;
+  signOffFeedback?: string;
   [key: string]: any;
 }
 
@@ -66,26 +69,35 @@ const unwrapOne = <T>(data: any): T =>
  */
 export function toUiAppraisal(raw: any): PerformanceAppraisal {
   const appraisal = raw?.appraisal ?? raw ?? {};
+  const status = appraisal.status ?? raw?.status;
   return {
     ...appraisal,
     id: appraisal.id ?? raw?.id ?? "",
     employeeId: appraisal.employeeId ?? raw?.employeeId,
-    employee:
-      raw?.employeeName ?? appraisal.employeeName ?? appraisal.employee,
-    reviewer:
-      raw?.managerName ?? appraisal.managerName ?? appraisal.reviewer,
+    employee: raw?.employeeName ?? appraisal.employeeName ?? appraisal.employee,
+    reviewer: raw?.managerName ?? appraisal.managerName ?? appraisal.reviewer,
     rating:
       appraisal.calibratedRating ??
       appraisal.managerRating ??
       appraisal.selfRating ??
       raw?.rating,
-    status: appraisal.status ?? raw?.status,
+    status,
+    rawStatus: status,
     cycle: raw?.cycleName ?? appraisal.cycleName ?? appraisal.cycle,
     cycleId: appraisal.cycleId ?? raw?.cycleId,
     selfScore: appraisal.selfRating ?? raw?.selfScore,
     managerScore: appraisal.managerRating ?? raw?.managerScore,
-    selfAssessment: appraisal.selfAssessment,
-    managerComments: appraisal.managerComments,
+    calibratedScore:
+      appraisal.calibratedRating ??
+      raw?.calibratedRating ??
+      raw?.calibratedScore,
+    selfAssessment: appraisal.selfAssessment ?? raw?.selfAssessment,
+    managerComments: appraisal.managerComments ?? raw?.managerComments,
+    signOffFeedback:
+      appraisal.signOffFeedback ??
+      appraisal.feedback ??
+      raw?.signOffFeedback ??
+      raw?.feedback,
   };
 }
 
@@ -249,9 +261,7 @@ export const usePerformanceAppraisals = () =>
         "/performance/appraisals",
         authConfig(),
       );
-      return unwrapList<any>(data, ["appraisals", "items"]).map(
-        toUiAppraisal,
-      );
+      return unwrapList<any>(data, ["appraisals", "items"]).map(toUiAppraisal);
     },
   });
 
@@ -332,7 +342,12 @@ export const useCalibrationHistory = (appraisalId?: string) =>
         `/performance/appraisals/${appraisalId}/calibration-history`,
         authConfig(),
       );
-      return unwrapList<any>(data, ["history", "items"]);
+      return unwrapList<any>(data, [
+        "history",
+        "items",
+        "calibrations",
+        "records",
+      ]);
     },
     enabled: Boolean(appraisalId),
   });

@@ -5,11 +5,17 @@ import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import apiClient from "./simpleApi";
 import {
+  toUiAppraisal,
+  useCalibrateAppraisal,
+  useCalibrationHistory,
   useCreatePerformanceGoal,
+  useManagerReviewAppraisal,
   usePerformanceAppraisals,
   usePerformanceCycles,
   usePerformanceGoals,
   usePerformanceMineOverview,
+  useSelfAssessAppraisal,
+  useSignOffAppraisal,
 } from "./performanceApi";
 
 vi.mock("@/store/authStore", () => ({
@@ -124,6 +130,44 @@ describe("performanceApi", () => {
     expect(overviewHook.result.current.data).toEqual({ completedGoals: 3 });
   });
 
+  it("flattens wrapped appraisal payload in toUiAppraisal", () => {
+    const flattened = toUiAppraisal({
+      appraisal: {
+        id: "app-42",
+        employeeId: "emp-9",
+        cycleId: "cyc-1",
+        status: "calibration",
+        selfRating: 4,
+        managerRating: 4.2,
+        calibratedRating: 4.5,
+        selfAssessment: "Delivered Q4 roadmap",
+        managerComments: "Strong execution",
+        feedback: "Acknowledged",
+      },
+      employeeName: "Amara Okafor",
+      managerName: "Grace Danjuma",
+      cycleName: "Q4 2026",
+    });
+
+    expect(flattened).toMatchObject({
+      id: "app-42",
+      employeeId: "emp-9",
+      employee: "Amara Okafor",
+      reviewer: "Grace Danjuma",
+      cycle: "Q4 2026",
+      cycleId: "cyc-1",
+      rating: 4.5,
+      selfScore: 4,
+      managerScore: 4.2,
+      calibratedScore: 4.5,
+      status: "calibration",
+      rawStatus: "calibration",
+      selfAssessment: "Delivered Q4 roadmap",
+      managerComments: "Strong execution",
+      signOffFeedback: "Acknowledged",
+    });
+  });
+
   it("creates a goal for a cycle via POST /performance/cycles/:cycleId/goals", async () => {
     vi.mocked(apiClient.post).mockResolvedValueOnce({
       data: { data: { id: "goal-new", title: "Close 10 Deals" } },
@@ -152,5 +196,79 @@ describe("performanceApi", () => {
       { headers: { Authorization: "Bearer test-token-123" } },
     );
     expect(created).toEqual({ id: "goal-new", title: "Close 10 Deals" });
+  });
+
+  it("calls self-assessment, manager-review, calibration, calibration-history, and sign-off endpoints", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { data: { ok: true } },
+    } as any);
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: {
+        data: [{ id: "cal-1", rating: 4.5, reason: "Normalized" }],
+      },
+    } as any);
+
+    const wrapper = createWrapper();
+    const selfAssess = renderHook(() => useSelfAssessAppraisal(), { wrapper });
+    const managerReview = renderHook(() => useManagerReviewAppraisal(), {
+      wrapper,
+    });
+    const calibrate = renderHook(() => useCalibrateAppraisal(), { wrapper });
+    const signOff = renderHook(() => useSignOffAppraisal(), { wrapper });
+    const history = renderHook(() => useCalibrationHistory("app-1"), {
+      wrapper,
+    });
+
+    await selfAssess.result.current.mutateAsync({
+      appraisalId: "app-1",
+      rating: 4,
+      assessment: "Solid quarter",
+    });
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/performance/appraisals/app-1/self-assessment",
+      { rating: 4, assessment: "Solid quarter" },
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+
+    await managerReview.result.current.mutateAsync({
+      appraisalId: "app-1",
+      rating: 4.5,
+      comments: "Exceeded targets",
+    });
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/performance/appraisals/app-1/manager-review",
+      { rating: 4.5, comments: "Exceeded targets" },
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+
+    await calibrate.result.current.mutateAsync({
+      appraisalId: "app-1",
+      rating: 4.2,
+      reason: "Peer calibration",
+    });
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/performance/appraisals/app-1/calibration",
+      { rating: 4.2, reason: "Peer calibration" },
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+
+    await signOff.result.current.mutateAsync({
+      appraisalId: "app-1",
+      feedback: "Agreed and finalized",
+    });
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/performance/appraisals/app-1/sign-off",
+      { feedback: "Agreed and finalized" },
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+
+    await waitFor(() => expect(history.result.current.isSuccess).toBe(true));
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/performance/appraisals/app-1/calibration-history",
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+    expect(history.result.current.data).toEqual([
+      { id: "cal-1", rating: 4.5, reason: "Normalized" },
+    ]);
   });
 });

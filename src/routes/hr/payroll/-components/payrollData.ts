@@ -304,50 +304,7 @@ export const INITIAL_PAYSLIPS: Payslip[] = [
   },
 ];
 
-export const PAYROLL_POLICIES: PayrollPolicy[] = [
-  {
-    name: "Pay As You Earn (PAYE)",
-    rate: "7% – 24%",
-    basis: "Statutory",
-    description: "Progressive income tax withheld and remitted to the state revenue service.",
-    color: "bg-rose-50 text-rose-700 border-rose-200",
-  },
-  {
-    name: "Pension contribution",
-    rate: "8% employee",
-    basis: "Statutory",
-    description: "Employee pension contribution matched by a 10% employer contribution.",
-    color: "bg-blue-50 text-blue-700 border-blue-200",
-  },
-  {
-    name: "National Housing Fund",
-    rate: "2.5%",
-    basis: "Statutory",
-    description: "Mandatory housing fund deduction for eligible employees.",
-    color: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  },
-  {
-    name: "Health insurance (HMO)",
-    rate: "₦18,000 flat",
-    basis: "Company",
-    description: "Subsidised employee health cover shared across the family plan.",
-    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
-  {
-    name: "Staff loan repayment",
-    rate: "Per schedule",
-    basis: "Company",
-    description: "Recovered monthly from approved salary advance balances.",
-    color: "bg-amber-50 text-amber-700 border-amber-200",
-  },
-  {
-    name: "Overtime",
-    rate: "1.5× hourly",
-    basis: "Company",
-    description: "Paid for approved hours logged above the standard 40-hour week.",
-    color: "bg-cyan-50 text-cyan-700 border-cyan-200",
-  },
-];
+export const PAYROLL_POLICIES: PayrollPolicy[] = [];
 
 export const PAYROLL_CYCLES = ["Monthly", "Bi-weekly", "Weekly"] as const;
 
