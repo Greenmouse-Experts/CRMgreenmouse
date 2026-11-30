@@ -147,11 +147,11 @@ export default function StaffDisciplinaryCasesTable({
         <span className="font-medium text-primary text-sm">{value}</span>
       ),
     },
-    {
-      key: "status",
-      label: "Status",
-      render: (value: CaseStatus) => getStatusBadge(value),
-    },
+    // {
+    //   key: "status",
+    //   label: "Status",
+    //   render: (value: CaseStatus) => getStatusBadge(value),
+    // },
     {
       key: "action",
       label: "Details",

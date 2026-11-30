@@ -120,8 +120,8 @@ function RouteComponent() {
         </div>
       </PageHeader>
 
-      <div className="flex items-center gap-3 rounded-xl bg-amber-500/10 border border-amber-500/20 p-4 sm:text-sm font-medium text-amber-900 dark:text-amber-200 shadow-2xs">
-        <ShieldAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+      <div className="alert alert-warning ring alert-soft">
+        <ShieldAlert className="size-5 shrink-0 " />
         <span>
           Outcomes are never automated. Human review and due process are
           required.

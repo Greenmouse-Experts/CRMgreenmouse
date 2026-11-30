@@ -169,16 +169,16 @@ export default function DisciplinaryCasesTable({
       key: "currentStep",
       label: "Stage",
       render: (value: string) => (
-        <span className="font-medium text-base-content/80 text-sm">
+        <span className="font-medium  badge-accent badge-soft ring badge">
           {value}
         </span>
       ),
     },
-    {
-      key: "status",
-      label: "Status",
-      render: (value: CaseStatus) => getStatusBadge(value),
-    },
+    // {
+    //   key: "status",
+    //   label: "Status",
+    //   render: (value: CaseStatus) => getStatusBadge(value),
+    // },
     {
       key: "action",
       label: "Action",
