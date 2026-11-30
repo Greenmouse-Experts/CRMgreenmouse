@@ -20,11 +20,14 @@ export interface LeaveRequest {
   employeeId?: string;
   emp: string;
   type: LeaveType;
+  /** Raw display name of the leave type returned by the backend (e.g. "test", "Annual Leave"). */
+  leaveTypeName?: string;
   from: string;
   to: string;
   days: number;
   status: LeaveStatus;
   reason?: string;
+  rejectionReason?: string;
   cover?: string;
   phone?: string;
   address?: string;
@@ -36,6 +39,9 @@ export interface LeaveRequest {
   coverId?: string;
   /** Backend leave type ID (or code) selected for the request. */
   leaveTypeId?: string;
+  /** Uploaded supporting document URL sent with / returned from the backend. */
+  supportingDocumentUrl?: string;
+  createdAt?: string;
 }
 
 export interface LeaveTypeSummary {

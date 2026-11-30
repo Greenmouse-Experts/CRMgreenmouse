@@ -77,12 +77,13 @@ export const mapSelfServiceLeaveRequest = (
 ): LeaveRequest => ({
   id: request.id,
   employee: request.emp || "—",
-  type: request.type,
+  type: request.leaveTypeName || request.type,
   startDate: request.startDate ?? request.from,
   endDate: request.endDate ?? request.to,
   days: request.days,
   status: HR_STATUS_TO_SELF_SERVICE[request.status],
   reason: request.reason ?? "",
+  supportingDocumentUrl: request.supportingDocumentUrl,
 });
 
 export const getSelfServiceSummary = (
@@ -92,7 +93,9 @@ export const getSelfServiceSummary = (
 ): SelfServiceSummary => {
   const approvedAnnualLeaveDays = requests
     .filter(
-      (request) => request.status === "Approved" && request.type === "Annual",
+      (request) =>
+        request.status === "Approved" &&
+        request.type.toLowerCase().startsWith("annual"),
     )
     .reduce((sum, request) => sum + request.days, 0);
 

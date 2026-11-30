@@ -186,59 +186,129 @@ const extractPersonName = (person: any): string | undefined => {
   return full || undefined;
 };
 
+const toOptionalNumber = (value: any): number | undefined => {
+  if (value === undefined || value === null || value === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+};
+
 export const mapBackendLeaveRequest = (raw: any): LeaveRequest => {
-  const startDate = raw?.startDate ?? raw?.start_date ?? raw?.start;
-  const endDate = raw?.endDate ?? raw?.end_date ?? raw?.end;
+  const req =
+    raw?.request && typeof raw.request === "object" ? raw.request : raw;
+
+  const startDate =
+    req?.startDate ??
+    req?.start_date ??
+    req?.start ??
+    raw?.startDate ??
+    raw?.start_date ??
+    raw?.start;
+  const endDate =
+    req?.endDate ??
+    req?.end_date ??
+    req?.end ??
+    raw?.endDate ??
+    raw?.end_date ??
+    raw?.end;
   const isHalfDay = Boolean(
-    raw?.isHalfDay ?? raw?.isHalf ?? raw?.halfDay ?? raw?.is_half_day,
+    req?.isHalfDay ??
+    req?.isHalf ??
+    req?.halfDay ??
+    req?.is_half_day ??
+    raw?.isHalfDay ??
+    raw?.isHalf ??
+    raw?.halfDay ??
+    raw?.is_half_day,
   );
-  const rawEmployeeId = raw?.employeeId ?? raw?.employee?.id;
+  const halfDayPeriod = req?.halfDayPeriod ?? raw?.halfDayPeriod;
+  const rawEmployeeId =
+    req?.employeeId ??
+    raw?.employeeId ??
+    req?.employee?.id ??
+    raw?.employee?.id;
   const resolvedEmpName =
-    raw?.name ??
     raw?.employeeName ??
-    raw?.requestedByName ??
+    req?.employeeName ??
+    raw?.name ??
+    req?.name ??
+    req?.requestedByName ??
+    extractPersonName(req?.employee) ??
     extractPersonName(raw?.employee) ??
+    req?.staffName ??
     raw?.staffName;
   const resolvedCoverName =
     raw?.coveringEmployeeName ??
-    extractPersonName(raw?.coveringEmployee) ??
-    (raw?.coveringEmployeeId ? String(raw.coveringEmployeeId) : undefined);
+    req?.coveringEmployeeName ??
+    extractPersonName(req?.coveringEmployee) ??
+    extractPersonName(raw?.coveringEmployee);
+  const rawLeaveTypeName =
+    raw?.leaveTypeName ??
+    req?.leaveTypeName ??
+    req?.typeName ??
+    raw?.typeName ??
+    (typeof req?.leaveType === "object" ? req.leaveType?.name : undefined) ??
+    (typeof raw?.leaveType === "object" ? raw.leaveType?.name : undefined);
+  const resolvedLeaveTypeSource =
+    rawLeaveTypeName ??
+    (typeof req?.type === "string" ? req.type : undefined) ??
+    (typeof raw?.type === "string" ? raw.type : undefined) ??
+    (typeof req?.leaveType === "object"
+      ? req.leaveType?.code
+      : req?.leaveType) ??
+    (typeof raw?.leaveType === "object"
+      ? raw.leaveType?.code
+      : raw?.leaveType) ??
+    req?.leaveTypeId ??
+    raw?.leaveTypeId;
+  const resolvedDays =
+    toOptionalNumber(
+      req?.days ?? req?.daysRequested ?? raw?.days ?? raw?.daysRequested,
+    ) ?? computeDays(startDate, endDate, isHalfDay);
+  const rawCoverId = req?.coveringEmployeeId ?? raw?.coveringEmployeeId;
+  const rawLeaveTypeId = req?.leaveTypeId ?? raw?.leaveTypeId;
 
   return {
-    id: String(raw?.id ?? raw?.leaveRequestId ?? raw?.requestId ?? ""),
+    id: String(
+      req?.id ??
+        raw?.id ??
+        req?.leaveRequestId ??
+        raw?.leaveRequestId ??
+        req?.requestId ??
+        raw?.requestId ??
+        "",
+    ),
     employeeId: rawEmployeeId ? String(rawEmployeeId) : undefined,
     emp: String(resolvedEmpName || "—"),
-    type: toLeaveType(
-      raw?.leaveTypeId ?? raw?.type ?? raw?.leaveType ?? raw?.typeName,
-    ),
+    type: toLeaveType(resolvedLeaveTypeSource),
+    leaveTypeName: rawLeaveTypeName ? String(rawLeaveTypeName) : undefined,
     from: formatDay(startDate),
     to: formatDay(endDate),
-    days:
-      typeof raw?.days === "number"
-        ? raw.days
-        : computeDays(startDate, endDate, isHalfDay),
-    status: normalizeLeaveStatus(raw?.status ?? raw?.state),
-    reason: raw?.reason,
+    days: resolvedDays,
+    status: normalizeLeaveStatus(
+      req?.status ?? req?.state ?? raw?.status ?? raw?.state,
+    ),
+    reason: req?.reason ?? raw?.reason ?? undefined,
+    rejectionReason: req?.rejectionReason ?? raw?.rejectionReason ?? undefined,
     cover: resolvedCoverName,
-    phone: raw?.contactPhone,
-    address: raw?.contactAddress,
+    phone: req?.contactPhone ?? raw?.contactPhone ?? undefined,
+    address: req?.contactAddress ?? raw?.contactAddress ?? undefined,
     half: isHalfDay
-      ? raw?.halfDayPeriod === "PM"
+      ? halfDayPeriod === "PM"
         ? "Second half"
         : "First half"
       : "No",
     startDate: startDate ? String(startDate).slice(0, 10) : undefined,
     endDate: endDate ? String(endDate).slice(0, 10) : undefined,
-    coverId: raw?.coveringEmployeeId
-      ? String(raw.coveringEmployeeId)
-      : undefined,
+    coverId: rawCoverId ? String(rawCoverId) : undefined,
+    leaveTypeId: rawLeaveTypeId ? String(rawLeaveTypeId) : undefined,
+    supportingDocumentUrl:
+      req?.supportingDocumentUrl ??
+      raw?.supportingDocumentUrl ??
+      req?.documentUrl ??
+      raw?.documentUrl ??
+      undefined,
+    createdAt: req?.createdAt ?? raw?.createdAt ?? undefined,
   };
-};
-
-const toOptionalNumber = (value: any): number | undefined => {
-  if (value === undefined || value === null || value === "") return undefined;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : undefined;
 };
 
 export const mapBackendLeaveBalance = (raw: any): LeaveBalanceSummary => ({
@@ -266,7 +336,7 @@ export const mapBackendLeaveBalance = (raw: any): LeaveBalanceSummary => ({
 
 const authConfig = () => {
   const token = get_user_value()?.accessToken;
-  return { headers: { Authorization: `Bearer ${token}` } };
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 };
 
 const unwrapList = <T>(data: any, keys: string[]): T[] => {

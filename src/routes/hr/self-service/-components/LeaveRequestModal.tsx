@@ -3,6 +3,7 @@ import Modal, { type ModalHandle } from "@/components/DialogModal";
 import { getLeaveStatusBadge } from "./StatusBadges";
 import { formatDate } from "./selfServiceData";
 import type { LeaveRequest } from "./types";
+import { ExternalLink, FileText } from "lucide-react";
 
 interface LeaveRequestModalProps {
   request: LeaveRequest | null;
@@ -68,6 +69,25 @@ export default function LeaveRequestModal({
             <span className="text-right text-base-content/80">
               {request.reason}
             </span>
+          </div>
+          <div className="flex items-center justify-between border-t border-base-200 py-1.5">
+            <span className="font-semibold text-base-content">
+              Supporting Document
+            </span>
+            {request.supportingDocumentUrl ? (
+              <a
+                href={request.supportingDocumentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+              >
+                <FileText className="size-3.5" />
+                <span>View document</span>
+                <ExternalLink className="size-3" />
+              </a>
+            ) : (
+              <span className="text-base-content/60">None attached</span>
+            )}
           </div>
         </div>
       </div>

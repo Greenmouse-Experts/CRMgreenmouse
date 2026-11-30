@@ -16,6 +16,7 @@ export interface LeaveRequest {
   days: number;
   status: LeaveStatus;
   reason: string;
+  supportingDocumentUrl?: string;
 }
 
 export interface Payslip {

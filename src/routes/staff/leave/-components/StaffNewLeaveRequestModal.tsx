@@ -3,15 +3,15 @@ import Modal, { type ModalHandle } from "@/components/DialogModal";
 import SimpleInput from "@/components/inputs/SimpleInput";
 import LocalSelect from "@/components/inputs/LocalSelect";
 import { useEmployeeColleagues } from "@/api/employeesApi";
-import {
-  toLeaveType,
-  useLeaveBalances,
-  useLeaveTypes,
-} from "@/api/leaveApi";
-import type { LeaveRequest, LeaveType } from "@/routes/hr/leave/-components/types";
+import { uploadFile } from "@/api/fileApi";
+import { toLeaveType, useLeaveBalances, useLeaveTypes } from "@/api/leaveApi";
+import type {
+  LeaveRequest,
+  LeaveType,
+} from "@/routes/hr/leave/-components/types";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
-import { Send, Upload, UserCheck } from "lucide-react";
+import { Loader2, Send, Upload, UserCheck, X } from "lucide-react";
 
 interface StaffNewLeaveRequestModalProps {
   isOpen: boolean;
@@ -40,11 +40,11 @@ export default function StaffNewLeaveRequestModal({
     { limit: 100 },
     { enabled: isOpen },
   );
-  const { data: leaveTypesData = [] } = useLeaveTypes();
+  const { data: leaveTypesData } = useLeaveTypes();
   const { data: balances = [] } = useLeaveBalances();
 
   const activeLeaveTypes = useMemo(
-    () => leaveTypesData.filter((lt) => lt.isActive !== false),
+    () => (leaveTypesData ?? []).filter((lt) => lt.isActive !== false),
     [leaveTypesData],
   );
 
@@ -82,18 +82,58 @@ export default function StaffNewLeaveRequestModal({
   });
 
   const [fileName, setFileName] = useState<string>("");
+  const [supportingDocumentUrl, setSupportingDocumentUrl] =
+    useState<string>("");
+  const [isUploadingDocument, setIsUploadingDocument] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const prevDefaultTypeRef = useRef(defaultType);
+
+  const selectedLeaveType = useMemo(
+    () =>
+      activeLeaveTypes.find(
+        (lt) => String(lt.id ?? lt.code ?? lt.type) === form.leaveTypeId,
+      ),
+    [activeLeaveTypes, form.leaveTypeId],
+  );
+
+  const requestedDays = useMemo(() => {
+    if (form.half !== "No") return 0.5;
+    const start = Date.parse(form.from);
+    const end = Date.parse(form.to);
+    if (Number.isNaN(start) || Number.isNaN(end) || end < start) return 1;
+    return Math.max(1, Math.round((end - start) / 86400000) + 1);
+  }, [form.from, form.to, form.half]);
+
+  const isDocumentRequired = Boolean(
+    selectedLeaveType?.evidenceAlwaysRequired ||
+    (typeof selectedLeaveType?.requiresEvidenceOverDays === "number" &&
+      requestedDays > selectedLeaveType.requiresEvidenceOverDays),
+  );
 
   useEffect(() => {
+    const defaultTypeChanged = prevDefaultTypeRef.current !== defaultType;
+    prevDefaultTypeRef.current = defaultType;
+    if (activeLeaveTypes.length === 0) return;
+
     const matched =
       activeLeaveTypes.find((lt) => lt.type === defaultType) ??
       activeLeaveTypes[0];
     const resolvedId = matched?.id ?? matched?.code ?? "";
-    setForm((p) => ({
-      ...p,
-      type: matched?.type ?? defaultType,
-      leaveTypeId: p.leaveTypeId || resolvedId,
-    }));
+    const resolvedType = matched?.type ?? defaultType;
+
+    setForm((p) => {
+      if (!defaultTypeChanged && p.leaveTypeId) {
+        return p;
+      }
+      if (p.type === resolvedType && p.leaveTypeId === resolvedId) {
+        return p;
+      }
+      return {
+        ...p,
+        type: resolvedType,
+        leaveTypeId: resolvedId,
+      };
+    });
   }, [defaultType, activeLeaveTypes]);
 
   useEffect(() => {
@@ -104,7 +144,7 @@ export default function StaffNewLeaveRequestModal({
     }
   }, [isOpen]);
 
-  const resetForm = () =>
+  const resetForm = () => {
     setForm({
       type: defaultType,
       leaveTypeId:
@@ -120,6 +160,34 @@ export default function StaffNewLeaveRequestModal({
       phone: "",
       address: "",
     });
+    setFileName("");
+    setSupportingDocumentUrl("");
+  };
+
+  const handleDocumentUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setIsUploadingDocument(true);
+    try {
+      const url = await uploadFile(file);
+      if (!url) {
+        throw new Error("Document upload failed to return a file URL");
+      }
+      setFileName(file.name);
+      setSupportingDocumentUrl(url);
+      toast.success(`Uploaded ${file.name}`);
+    } catch (error) {
+      setFileName("");
+      setSupportingDocumentUrl("");
+      toast.error(extract_message(error));
+    } finally {
+      setIsUploadingDocument(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,6 +199,16 @@ export default function StaffNewLeaveRequestModal({
 
     if (!form.reason.trim()) {
       toast.error("Please provide a reason for your leave request");
+      return;
+    }
+
+    if (isUploadingDocument) {
+      toast.error("Please wait for the supporting document upload to finish");
+      return;
+    }
+
+    if (isDocumentRequired && !supportingDocumentUrl) {
+      toast.error("A supporting document is required for this leave request");
       return;
     }
 
@@ -176,6 +254,7 @@ export default function StaffNewLeaveRequestModal({
         endDate: form.to,
         coverId: form.coverId || undefined,
         leaveTypeId: form.leaveTypeId || undefined,
+        supportingDocumentUrl: supportingDocumentUrl || undefined,
       };
 
       await onSubmitRequest(newRequest);
@@ -184,7 +263,6 @@ export default function StaffNewLeaveRequestModal({
       });
 
       resetForm();
-      setFileName("");
       onClose();
     } catch (error) {
       toast.error(extract_message(error));
@@ -197,6 +275,12 @@ export default function StaffNewLeaveRequestModal({
     balances.find((b) => b.type === form.type) ??
     balances.find((b) => b.type === "Annual") ??
     balances[0];
+
+  const documentHint = selectedLeaveType?.evidenceAlwaysRequired
+    ? "A supporting document is required for this leave type."
+    : typeof selectedLeaveType?.requiresEvidenceOverDays === "number"
+      ? `Supporting document required when leave exceeds ${selectedLeaveType.requiresEvidenceOverDays} ${selectedLeaveType.requiresEvidenceOverDays === 1 ? "day" : "days"}.`
+      : "Required for sick leave over 2 days, maternity and study leave";
 
   return (
     <Modal
@@ -238,7 +322,8 @@ export default function StaffNewLeaveRequestModal({
                 onChange={(e) => {
                   const selectedValue = e.target.value;
                   const matched = activeLeaveTypes.find(
-                    (lt) => (lt.id ?? lt.code ?? lt.type) === selectedValue,
+                    (lt) =>
+                      String(lt.id ?? lt.code ?? lt.type) === selectedValue,
                   );
                   setForm((p) => ({
                     ...p,
@@ -324,7 +409,9 @@ export default function StaffNewLeaveRequestModal({
                 value={form.coverId}
                 onChange={(e) => {
                   const selectedId = e.target.value;
-                  const staff = coveringOptions.find((s) => s.id === selectedId);
+                  const staff = coveringOptions.find(
+                    (s) => s.id === selectedId,
+                  );
                   setForm((p) => ({
                     ...p,
                     coverId: selectedId,
@@ -395,30 +482,54 @@ export default function StaffNewLeaveRequestModal({
 
           <div>
             <label className="font-semibold text-base-content/80 mb-1 block">
-              Supporting document
+              Supporting document{" "}
+              {isDocumentRequired && <span className="text-error">*</span>}
             </label>
-            <div className="flex items-center gap-3">
-              <label className="btn btn-sm btn-outline rounded-xl cursor-pointer gap-2">
-                <Upload className="size-3.5" />
-                <span>Attach document</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <label
+                className={`btn btn-sm btn-outline rounded-xl cursor-pointer gap-2 ${
+                  isUploadingDocument ? "btn-disabled" : ""
+                }`}
+              >
+                {isUploadingDocument ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Upload className="size-3.5" />
+                )}
+                <span>
+                  {isUploadingDocument
+                    ? "Uploading..."
+                    : supportingDocumentUrl
+                      ? "Replace document"
+                      : "Attach document"}
+                </span>
                 <input
                   type="file"
+                  aria-label="Supporting document"
                   className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      setFileName(file.name);
-                      toast.success(`Attached ${file.name}`);
-                    }
-                  }}
+                  disabled={isUploadingDocument}
+                  onChange={handleDocumentUpload}
                 />
               </label>
-              {fileName && (
-                <span className="font-medium text-primary">{fileName}</span>
+              {fileName && supportingDocumentUrl && (
+                <div className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                  <span className="truncate max-w-[200px]">{fileName}</span>
+                  <button
+                    type="button"
+                    aria-label="Remove supporting document"
+                    onClick={() => {
+                      setFileName("");
+                      setSupportingDocumentUrl("");
+                    }}
+                    className="hover:text-error"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
               )}
             </div>
             <span className="text-[10px] text-base-content/80 mt-1 block">
-              Required for sick leave over 2 days, maternity and study leave
+              {documentHint}
             </span>
           </div>
         </div>
@@ -434,7 +545,7 @@ export default function StaffNewLeaveRequestModal({
           </button>
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isUploadingDocument}
             className="btn btn-sm bg-primary text-white hover:bg-primary/90 rounded-xl px-5 gap-1.5 shadow-sm shadow-primary/20"
           >
             <Send className="size-3.5" />

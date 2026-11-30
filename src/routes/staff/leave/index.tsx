@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import PageHeader from "@/components/Headers/PageHeader";
 import PageLoader from "@/components/layout/PageLoader";
@@ -7,6 +7,7 @@ import PersonalLeaveHistoryTable from "./-components/PersonalLeaveHistoryTable";
 import StaffNewLeaveRequestModal from "./-components/StaffNewLeaveRequestModal";
 import { useCurrentStaffIdentity } from "../-components/useCurrentStaffIdentity";
 import type { LeaveRequest } from "@/routes/hr/leave/-components/types";
+import { useEmployeeColleagues } from "@/api/employeesApi";
 import {
   useCancelLeaveRequest,
   useCreateLeaveRequest,
@@ -26,10 +27,33 @@ function RouteComponent() {
 
   const { identity } = useCurrentStaffIdentity();
   const myRequestsQuery = useMyLeaveRequests();
+  const { data: colleaguesResponse } = useEmployeeColleagues({ limit: 100 });
   const createLeaveRequest = useCreateLeaveRequest();
   const cancelLeaveRequest = useCancelLeaveRequest();
 
-  const requests = myRequestsQuery.data ?? [];
+  const colleagueNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const c of colleaguesResponse?.data ?? []) {
+      const name =
+        `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() ||
+        c.email ||
+        c.employeeNumber ||
+        c.id;
+      if (c.id && name) map[c.id] = name;
+    }
+    return map;
+  }, [colleaguesResponse?.data]);
+
+  const requests = useMemo(
+    () =>
+      (myRequestsQuery.data ?? []).map((req) => ({
+        ...req,
+        cover:
+          req.cover ||
+          (req.coverId ? colleagueNameMap[req.coverId] : undefined),
+      })),
+    [myRequestsQuery.data, colleagueNameMap],
+  );
 
   const handleCreateRequest = async (newRequest: LeaveRequest) => {
     await createLeaveRequest.mutateAsync({
@@ -47,6 +71,9 @@ function RouteComponent() {
       reason: newRequest.reason ?? "",
       contactPhone: newRequest.phone,
       contactAddress: newRequest.address,
+      ...(newRequest.supportingDocumentUrl
+        ? { supportingDocumentUrl: newRequest.supportingDocumentUrl }
+        : {}),
     });
   };
 
@@ -91,9 +118,9 @@ function RouteComponent() {
           onAction: () => setIsNewRequestOpen(true),
         }}
       >
-        {(loadedRequests) => (
+        {() => (
           <PersonalLeaveHistoryTable
-            requests={loadedRequests}
+            requests={requests}
             onCancelRequest={handleCancelRequest}
             cancellingId={cancellingId}
           />

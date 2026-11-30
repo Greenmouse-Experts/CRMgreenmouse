@@ -9,6 +9,14 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import NewLeaveRequestModal from "./NewLeaveRequestModal";
 
+const uploadFileMock = vi
+  .fn()
+  .mockResolvedValue("https://cdn.example.com/doc.pdf");
+
+vi.mock("@/api/fileApi", () => ({
+  uploadFile: (...args: any[]) => uploadFileMock(...args),
+}));
+
 const mockEmployees = [
   {
     id: "emp-1",
@@ -67,6 +75,13 @@ vi.mock("@/api/leaveApi", () => ({
   useLeaveTypes: () => ({
     data: [
       { id: "lt-annual", type: "Annual", code: "annual", name: "Annual Leave" },
+      {
+        id: "lt-sick",
+        type: "Sick",
+        code: "sick",
+        name: "Sick Leave",
+        evidenceAlwaysRequired: true,
+      },
     ],
   }),
   useLeaveBalances: () => ({
@@ -94,6 +109,7 @@ vi.mock("@/components/inputs/SimpleSelect", () => ({
       onChange={(e) => onChange(e.target.value)}
     >
       <option value="lt-annual">Annual Leave</option>
+      <option value="lt-sick">Sick Leave</option>
     </select>
   ),
 }));
@@ -101,6 +117,7 @@ vi.mock("@/components/inputs/SimpleSelect", () => ({
 describe("NewLeaveRequestModal", () => {
   afterEach(() => {
     cleanup();
+    uploadFileMock.mockClear();
   });
 
   it("loads active employees from useEmployees and filters covering colleagues by selected employee department", () => {
@@ -166,6 +183,48 @@ describe("NewLeaveRequestModal", () => {
       coverId: "emp-2",
       cover: "Tunde Adeyemi",
       reason: "Family vacation",
+    });
+  });
+
+  it("uploads supporting document and blocks required leave type without attachment", async () => {
+    const onSubmitRequest = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <NewLeaveRequestModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmitRequest={onSubmitRequest}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Leave type"), {
+      target: { value: "lt-sick" },
+    });
+    fireEvent.change(
+      screen.getByPlaceholderText("State the purpose of this leave request..."),
+      { target: { value: "Medical recovery" } },
+    );
+
+    // Without document, submission is blocked
+    fireEvent.click(screen.getByRole("button", { name: /Submit request/i }));
+    expect(onSubmitRequest).not.toHaveBeenCalled();
+
+    // Attach & upload supporting document
+    const file = new File(["doctor note"], "note.pdf", {
+      type: "application/pdf",
+    });
+    fireEvent.change(screen.getByLabelText("Supporting document"), {
+      target: { files: [file] },
+    });
+
+    await vi.waitFor(() => expect(uploadFileMock).toHaveBeenCalledWith(file));
+    await vi.waitFor(() => expect(screen.getByText("note.pdf")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: /Submit request/i }));
+
+    await vi.waitFor(() => expect(onSubmitRequest).toHaveBeenCalledTimes(1));
+    expect(onSubmitRequest.mock.calls[0][0]).toMatchObject({
+      supportingDocumentUrl: "https://cdn.example.com/doc.pdf",
     });
   });
 });

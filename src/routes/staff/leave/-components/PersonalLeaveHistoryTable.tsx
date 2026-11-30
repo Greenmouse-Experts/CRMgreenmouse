@@ -3,13 +3,34 @@ import type {
   LeaveRequest,
   LeaveStatus,
 } from "@/routes/hr/leave/-components/types";
-import { Calendar, Eye, Search, User, XCircle } from "lucide-react";
+import {
+  Calendar,
+  ExternalLink,
+  Eye,
+  FileText,
+  MapPin,
+  Phone,
+  Search,
+  User,
+  XCircle,
+} from "lucide-react";
 
 interface PersonalLeaveHistoryTableProps {
   requests: LeaveRequest[];
   onCancelRequest?: (id: string) => Promise<void> | void;
   cancellingId?: string | null;
 }
+
+const formatCreatedAt = (value?: string): string | null => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+};
 
 export default function PersonalLeaveHistoryTable({
   requests,
@@ -33,9 +54,12 @@ export default function PersonalLeaveHistoryTable({
 
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
+      const displayType = (r.leaveTypeName || r.type).toLowerCase();
       return (
         r.id.toLowerCase().includes(q) ||
+        displayType.includes(q) ||
         r.type.toLowerCase().includes(q) ||
+        (r.cover && r.cover.toLowerCase().includes(q)) ||
         (r.reason && r.reason.toLowerCase().includes(q)) ||
         r.status.toLowerCase().includes(q)
       );
@@ -144,6 +168,7 @@ export default function PersonalLeaveHistoryTable({
               <th>Duration</th>
               <th>Half Day</th>
               <th>Handover Cover</th>
+              <th>Document</th>
               <th>Status</th>
               <th className="text-right">Action</th>
             </tr>
@@ -151,14 +176,17 @@ export default function PersonalLeaveHistoryTable({
           <tbody className="divide-y divide-base-200">
             {filteredRequests.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-base-content/80">
+                <td
+                  colSpan={8}
+                  className="py-10 text-center text-base-content/80"
+                >
                   <Calendar className="size-8 mx-auto mb-2 opacity-30" />
                   <p className="font-medium text-sm">
                     No personal leave requests found.
                   </p>
                   <p className="text-xs text-base-content/60 mt-0.5">
-                    Click &quot;Request leave&quot; above to submit a new time-off
-                    request.
+                    Click &quot;Request leave&quot; above to submit a new
+                    time-off request.
                   </p>
                 </td>
               </tr>
@@ -168,6 +196,9 @@ export default function PersonalLeaveHistoryTable({
                   req.status.startsWith("Pending") ||
                   req.status === "Submitted";
                 const isExpanded = expandedId === req.id;
+                const displayType = req.leaveTypeName || req.type;
+                const displayCover =
+                  req.cover || (req.coverId ? "Assigned colleague" : "—");
 
                 return (
                   <tr
@@ -177,7 +208,7 @@ export default function PersonalLeaveHistoryTable({
                   >
                     <td>
                       <span className="font-semibold text-base-content">
-                        {req.type}
+                        {displayType}
                       </span>
                     </td>
 
@@ -189,12 +220,25 @@ export default function PersonalLeaveHistoryTable({
                       {req.days} {req.days === 1 ? "day" : "days"}
                     </td>
 
-                    <td className="text-base-content/80">
-                      {req.half || "No"}
-                    </td>
+                    <td className="text-base-content/80">{req.half || "No"}</td>
 
-                    <td className="text-base-content/80">
-                      {req.cover || "—"}
+                    <td className="text-base-content/80">{displayCover}</td>
+
+                    <td onClick={(e) => e.stopPropagation()}>
+                      {req.supportingDocumentUrl ? (
+                        <a
+                          href={req.supportingDocumentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                        >
+                          <FileText className="size-3.5" />
+                          <span>View</span>
+                          <ExternalLink className="size-3" />
+                        </a>
+                      ) : (
+                        <span className="text-base-content/50">—</span>
+                      )}
                     </td>
 
                     <td>{getStatusBadge(req.status)}</td>
@@ -245,12 +289,22 @@ export default function PersonalLeaveHistoryTable({
           {(() => {
             const req = requests.find((r) => r.id === expandedId);
             if (!req) return null;
+            const displayType = req.leaveTypeName || req.type;
+            const submittedLabel = formatCreatedAt(req.createdAt);
+
             return (
               <>
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-base-content">
-                    Leave Details · {req.type} ({req.from} – {req.to})
-                  </span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-base-content">
+                      Leave Details · {displayType} ({req.from} – {req.to})
+                    </span>
+                    {submittedLabel && (
+                      <span className="text-xs text-base-content/60">
+                        Submitted {submittedLabel}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setExpandedId(null)}
@@ -264,23 +318,50 @@ export default function PersonalLeaveHistoryTable({
                     <span className="font-semibold">Reason:</span> {req.reason}
                   </p>
                 )}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-base-content/80 pt-1">
-                  {req.cover && (
+                {req.rejectionReason && (
+                  <p className="text-sm text-error">
+                    <span className="font-semibold">Rejection reason:</span>{" "}
+                    {req.rejectionReason}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs text-base-content/80 pt-1">
+                  {(req.cover || req.coverId) && (
                     <div className="flex items-center gap-1.5">
-                      <User className="size-3.5 text-base-content/80" />
+                      <User className="size-3.5 text-base-content/80 shrink-0" />
                       <span>
-                        Handover cover: <strong>{req.cover}</strong>
+                        Handover cover:{" "}
+                        <strong>{req.cover || "Assigned colleague"}</strong>
                       </span>
                     </div>
                   )}
                   {req.phone && (
-                    <div>
-                      Contact while away: <strong>{req.phone}</strong>
+                    <div className="flex items-center gap-1.5">
+                      <Phone className="size-3.5 text-base-content/80 shrink-0" />
+                      <span>
+                        Contact while away: <strong>{req.phone}</strong>
+                      </span>
                     </div>
                   )}
                   {req.address && (
-                    <div>
-                      Address while away: <strong>{req.address}</strong>
+                    <div className="flex items-center gap-1.5">
+                      <MapPin className="size-3.5 text-base-content/80 shrink-0" />
+                      <span>
+                        Address while away: <strong>{req.address}</strong>
+                      </span>
+                    </div>
+                  )}
+                  {req.supportingDocumentUrl && (
+                    <div className="flex items-center gap-1.5">
+                      <FileText className="size-3.5 text-primary shrink-0" />
+                      <a
+                        href={req.supportingDocumentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        <span>View supporting document</span>
+                        <ExternalLink className="size-3" />
+                      </a>
                     </div>
                   )}
                 </div>

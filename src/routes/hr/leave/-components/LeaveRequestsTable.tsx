@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { LeaveRequest, LeaveStatus } from "./types";
-import { Search, Check, X, User } from "lucide-react";
+import { Search, Check, X, User, FileText, ExternalLink } from "lucide-react";
 
 interface LeaveRequestsTableProps {
   requests: LeaveRequest[];
@@ -30,9 +30,11 @@ export default function LeaveRequestsTable({
 
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
+      const displayType = (r.leaveTypeName || r.type).toLowerCase();
       return (
         r.id.toLowerCase().includes(q) ||
         r.emp.toLowerCase().includes(q) ||
+        displayType.includes(q) ||
         r.type.toLowerCase().includes(q)
       );
     }
@@ -190,7 +192,7 @@ export default function LeaveRequestsTable({
 
                     <td>
                       <span className="font-medium text-base-content/80">
-                        {req.type}
+                        {req.leaveTypeName || req.type}
                       </span>
                     </td>
 
@@ -264,6 +266,12 @@ export default function LeaveRequestsTable({
                     <span className="font-semibold">Reason:</span> {req.reason}
                   </p>
                 )}
+                {req.rejectionReason && (
+                  <p className=" text-error">
+                    <span className="font-semibold">Rejection reason:</span>{" "}
+                    {req.rejectionReason}
+                  </p>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-base-content/80 pt-1">
                   {req.cover && (
                     <div className="flex items-center gap-1.5">
@@ -279,6 +287,27 @@ export default function LeaveRequestsTable({
                       <span>
                         Contact while away: <strong>{req.phone}</strong>
                       </span>
+                    </div>
+                  )}
+                  {req.address && (
+                    <div>
+                      <span>
+                        Address while away: <strong>{req.address}</strong>
+                      </span>
+                    </div>
+                  )}
+                  {req.supportingDocumentUrl && (
+                    <div className="flex items-center gap-1.5">
+                      <FileText className="size-3.5 text-primary" />
+                      <a
+                        href={req.supportingDocumentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        <span>View supporting document</span>
+                        <ExternalLink className="size-3" />
+                      </a>
                     </div>
                   )}
                 </div>

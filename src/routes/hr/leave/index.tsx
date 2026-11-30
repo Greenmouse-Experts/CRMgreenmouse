@@ -82,6 +82,9 @@ function RouteComponent() {
       reason: newRequest.reason ?? "",
       contactPhone: newRequest.phone,
       contactAddress: newRequest.address,
+      ...(newRequest.supportingDocumentUrl
+        ? { supportingDocumentUrl: newRequest.supportingDocumentUrl }
+        : {}),
     });
   };
 
