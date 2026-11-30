@@ -11,7 +11,9 @@ export default function OffboardingStats({
   cases,
   clearanceItems,
 }: OffboardingStatsProps) {
-  const activeCases = cases.filter((c) => c.status !== "Completed").length;
+  const activeCases = cases.filter(
+    (c) => c.status !== "Completed" && c.status !== "Cancelled",
+  ).length;
 
   const pendingClearance = clearanceItems.filter(
     (item) => item.status === "Pending" || item.status === "In Progress",

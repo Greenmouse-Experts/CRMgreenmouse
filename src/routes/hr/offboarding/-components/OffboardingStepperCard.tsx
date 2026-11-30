@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -6,13 +7,14 @@ import {
   UserMinus,
 } from "lucide-react";
 import { OFFBOARDING_STEPS } from "./offboardingData";
-import type { OffboardingCase } from "./types";
+import type { OffboardingCase, OffboardingStatus } from "./types";
 import {
   useAcceptOffboardingCase,
   useApproveOffboardingSettlement,
   useAuthorizeOffboardingRevocation,
   useSubmitOffboardingSettlement,
 } from "@/api/offboardingApi";
+import OffboardingCaseActionModal from "./OffboardingCaseActionModal";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
 
@@ -22,11 +24,49 @@ interface OffboardingStepperCardProps {
   onSelectCase: (caseItem: OffboardingCase) => void;
 }
 
+const getStatusBadgeClasses = (status: OffboardingStatus) => {
+  switch (status) {
+    case "Completed":
+      return {
+        pill: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        dot: "bg-emerald-500",
+        summary: "Offboarding completed",
+      };
+    case "Cancelled":
+      return {
+        pill: "bg-slate-100 text-slate-700 border-slate-200",
+        dot: "bg-slate-500",
+        summary: "Offboarding cancelled",
+      };
+    case "Settlement ready":
+      return {
+        pill: "bg-indigo-50 text-indigo-700 border-indigo-200",
+        dot: "bg-indigo-500",
+        summary: "Final settlement ready",
+      };
+    case "Clearance in progress":
+      return {
+        pill: "bg-blue-50 text-blue-700 border-blue-200",
+        dot: "bg-blue-500",
+        summary: "Clearance in progress",
+      };
+    case "Notice period":
+    default:
+      return {
+        pill: "bg-amber-50 text-amber-700 border-amber-200",
+        dot: "bg-amber-500 animate-pulse",
+        summary: "Notice period active",
+      };
+  }
+};
+
 export default function OffboardingStepperCard({
   activeCase,
   allCases,
   onSelectCase,
 }: OffboardingStepperCardProps) {
+  const [isAcceptModalOpen, setIsAcceptModalOpen] = useState(false);
+
   const acceptCase = useAcceptOffboardingCase();
   const submitSettlement = useSubmitOffboardingSettlement();
   const approveSettlement = useApproveOffboardingSettlement();
@@ -48,14 +88,25 @@ export default function OffboardingStepperCard({
         })
       : "—";
 
-  const handleAccept = async () => {
+  const statusMeta = getStatusBadgeClasses(activeCase.status);
+  const canAcceptNotice = activeCase.status === "Notice period";
+  const isTerminal =
+    activeCase.status === "Completed" || activeCase.status === "Cancelled";
+  const canProcessSettlement =
+    !isTerminal && activeCase.settlementStatus !== "approved";
+
+  const handleConfirmAccept = async (notes?: string) => {
     if (!activeCase.id) {
       toast.error("Cannot accept: case ID is missing");
       return;
     }
     try {
-      await acceptCase.mutateAsync({ id: activeCase.id });
+      await acceptCase.mutateAsync({
+        id: activeCase.id,
+        ...(notes ? { notes } : {}),
+      });
       toast.success(`Offboarding notice accepted for ${activeCase.employee}`);
+      setIsAcceptModalOpen(false);
     } catch (error) {
       toast.error(extract_message(error));
     }
@@ -112,13 +163,15 @@ export default function OffboardingStepperCard({
               <span className="badge badge-sm badge-outline text-sm font-medium">
                 {activeCase.role} · {activeCase.department}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5  font-semibold text-amber-700 border border-amber-200">
-                <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold border ${statusMeta.pill}`}
+              >
+                <span className={`size-1.5 rounded-full ${statusMeta.dot}`} />
                 {activeCase.status}
               </span>
             </div>
             <p className=" text-base-content/80 mt-0.5">
-              Notice period active · Last working day:{" "}
+              {statusMeta.summary} · Last working day:{" "}
               <span className="font-semibold text-base-content">
                 {formattedLastDay}
               </span>{" "}
@@ -169,10 +222,10 @@ export default function OffboardingStepperCard({
             </div>
           )}
 
-          {activeCase.currentStep === "Resignation" && (
+          {canAcceptNotice && (
             <button
               type="button"
-              onClick={handleAccept}
+              onClick={() => setIsAcceptModalOpen(true)}
               disabled={acceptCase.isPending}
               className="btn btn-sm bg-primary text-white hover:bg-primary/90 rounded-xl px-3.5 gap-1.5 shadow-sm shadow-primary/20"
             >
@@ -183,9 +236,9 @@ export default function OffboardingStepperCard({
             </button>
           )}
 
-          {activeCase.status !== "Completed" &&
-            activeCase.status !== "Cancelled" && (
-              <>
+          {!isTerminal && (
+            <>
+              {canProcessSettlement && (
                 <button
                   type="button"
                   onClick={handleSettlementAction}
@@ -200,21 +253,22 @@ export default function OffboardingStepperCard({
                       : "Submit Settlement"}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleAuthorizeRevocation}
-                  disabled={authorizeRevocation.isPending}
-                  className="btn btn-sm btn-outline btn-error rounded-xl px-3.5 gap-1.5"
-                >
-                  <ShieldOff className="size-4" />
-                  <span>
-                    {authorizeRevocation.isPending
-                      ? "Authorizing..."
-                      : "Authorize Revocation"}
-                  </span>
-                </button>
-              </>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={handleAuthorizeRevocation}
+                disabled={authorizeRevocation.isPending}
+                className="btn btn-sm btn-outline btn-error rounded-xl px-3.5 gap-1.5"
+              >
+                <ShieldOff className="size-4" />
+                <span>
+                  {authorizeRevocation.isPending
+                    ? "Authorizing..."
+                    : "Authorize Revocation"}
+                </span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -286,6 +340,15 @@ export default function OffboardingStepperCard({
           })}
         </div>
       </div>
+
+      <OffboardingCaseActionModal
+        isOpen={isAcceptModalOpen}
+        onClose={() => setIsAcceptModalOpen(false)}
+        action="accept"
+        targetCase={activeCase}
+        onConfirm={handleConfirmAccept}
+        isPending={acceptCase.isPending}
+      />
     </div>
   );
 }

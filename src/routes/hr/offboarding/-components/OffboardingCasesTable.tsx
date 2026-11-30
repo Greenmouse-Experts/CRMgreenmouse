@@ -6,6 +6,9 @@ import {
   useAcceptOffboardingCase,
   useCancelOffboardingCase,
 } from "@/api/offboardingApi";
+import OffboardingCaseActionModal, {
+  type OffboardingCaseActionType,
+} from "./OffboardingCaseActionModal";
 import { extract_message } from "@/helpers/errors";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +23,7 @@ const TABS: (OffboardingStatus | "All")[] = [
   "All",
   "Notice period",
   "Clearance in progress",
+  "Settlement ready",
   "Completed",
   "Cancelled",
 ];
@@ -41,6 +45,11 @@ export default function OffboardingCasesTable({
   const [selectedTab, setSelectedTab] = useState<OffboardingStatus | "All">(
     "All",
   );
+  const [pendingAction, setPendingAction] = useState<{
+    type: OffboardingCaseActionType;
+    target: OffboardingCase;
+  } | null>(null);
+
   const acceptCase = useAcceptOffboardingCase();
   const cancelCase = useCancelOffboardingCase();
 
@@ -80,6 +89,13 @@ export default function OffboardingCasesTable({
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5  font-semibold text-amber-700 border border-amber-200">
             <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
             Notice period
+          </span>
+        );
+      case "Settlement ready":
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-700 border border-indigo-200">
+            <span className="size-1.5 rounded-full bg-indigo-500" />
+            Settlement ready
           </span>
         );
       case "Clearance in progress":
@@ -170,6 +186,34 @@ export default function OffboardingCasesTable({
     },
   ];
 
+  const handleConfirmAction = async (noteOrReason?: string) => {
+    if (!pendingAction) return;
+    const { type, target } = pendingAction;
+    if (!target.id) {
+      toast.error("Cannot proceed: case ID is missing");
+      return;
+    }
+
+    try {
+      if (type === "accept") {
+        await acceptCase.mutateAsync({
+          id: target.id,
+          ...(noteOrReason ? { notes: noteOrReason } : {}),
+        });
+        toast.success(`Accepted offboarding notice for ${target.employee}`);
+      } else {
+        await cancelCase.mutateAsync({
+          id: target.id,
+          reason: noteOrReason || "Cancelled by HR",
+        });
+        toast.info(`Offboarding cancelled for ${target.employee}`);
+      }
+      setPendingAction(null);
+    } catch (error) {
+      toast.error(extract_message(error));
+    }
+  };
+
   const actions: Actions<OffboardingCase>[] = [
     {
       key: "select_active",
@@ -182,39 +226,28 @@ export default function OffboardingCasesTable({
     {
       key: "accept_case",
       label: "Accept Notice",
-      action: async (item) => {
+      action: (item) => {
         if (!item.id) {
           toast.error("Cannot accept: case ID is missing");
           return;
         }
-        try {
-          await acceptCase.mutateAsync({ id: item.id });
-          toast.success(`Accepted offboarding notice for ${item.employee}`);
-        } catch (error) {
-          toast.error(extract_message(error));
-        }
+        setPendingAction({ type: "accept", target: item });
       },
     },
     {
       key: "cancel_case",
       label: "Cancel Offboarding",
+      disabled: (item) =>
+        !item.id || item.status === "Completed" || item.status === "Cancelled",
       render: () => (
         <span className="text-error font-medium">Cancel Offboarding</span>
       ),
-      action: async (item) => {
+      action: (item) => {
         if (!item.id) {
           toast.error("Cannot cancel: case ID is missing");
           return;
         }
-        try {
-          await cancelCase.mutateAsync({
-            id: item.id,
-            reason: "Cancelled by HR",
-          });
-          toast.info(`Offboarding cancelled for ${item.employee}`);
-        } catch (error) {
-          toast.error(extract_message(error));
-        }
+        setPendingAction({ type: "cancel", target: item });
       },
     },
   ];
@@ -278,6 +311,15 @@ export default function OffboardingCasesTable({
           onRowClick={(item) => onSelectCase(item)}
         />
       </div>
+
+      <OffboardingCaseActionModal
+        isOpen={Boolean(pendingAction)}
+        onClose={() => setPendingAction(null)}
+        action={pendingAction?.type ?? null}
+        targetCase={pendingAction?.target ?? null}
+        onConfirm={handleConfirmAction}
+        isPending={acceptCase.isPending || cancelCase.isPending}
+      />
     </div>
   );
 }
