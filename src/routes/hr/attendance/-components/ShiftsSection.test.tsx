@@ -61,10 +61,11 @@ describe("ShiftsSection", () => {
 
   const staffNameMap = new Map<string, string>([["staff-1", "Ada Lovelace"]]);
 
-  it("renders shifts and triggers create, edit, assign, and delete actions", async () => {
+  it("renders shifts and triggers create, edit, assign, assign-unassigned, and delete actions", async () => {
     const onCreateShift = vi.fn();
     const onEditShift = vi.fn();
     const onAssignShift = vi.fn();
+    const onAssignUnassigned = vi.fn().mockResolvedValue(undefined);
     const onDeleteShift = vi.fn().mockResolvedValue(undefined);
 
     render(
@@ -74,6 +75,7 @@ describe("ShiftsSection", () => {
         onCreateShift={onCreateShift}
         onEditShift={onEditShift}
         onAssignShift={onAssignShift}
+        onAssignUnassigned={onAssignUnassigned}
         onDeleteShift={onDeleteShift}
       />,
     );
@@ -92,6 +94,17 @@ describe("ShiftsSection", () => {
       screen.getAllByRole("button", { name: /Assign staff/i })[0],
     );
     expect(onAssignShift).toHaveBeenCalledWith(shifts[0]);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Assign unassigned employees to Morning Shift",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Auto-assign" }));
+
+    await waitFor(() => {
+      expect(onAssignUnassigned).toHaveBeenCalledWith(shifts[0]);
+    });
 
     fireEvent.click(
       screen.getByRole("button", { name: "Delete Morning Shift" }),

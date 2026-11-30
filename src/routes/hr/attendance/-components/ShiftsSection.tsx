@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   Trash2,
+  UserCheck,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -20,6 +21,7 @@ interface ShiftsSectionProps {
   onCreateShift: () => void;
   onEditShift: (shift: Shift) => void;
   onAssignShift: (shift: Shift) => void;
+  onAssignUnassigned?: (shift: Shift) => Promise<void>;
   onDeleteShift: (shiftId: string) => Promise<void>;
 }
 
@@ -46,14 +48,18 @@ const getAssignedNames = (
   staffNameMap: Map<string, string>,
 ): string[] => {
   const names = new Set<string>();
-  for (const item of shift.assignments ?? shift.staffs ?? shift.assignedStaff ?? []) {
+  for (const item of shift.assignments ??
+    shift.staffs ??
+    shift.assignedStaff ??
+    []) {
     const staff = item?.staff ?? item;
     const directName =
       `${staff?.firstName ?? ""} ${staff?.lastName ?? ""}`.trim() ||
       staff?.name ||
       staff?.email;
     const id = item?.staffId ?? item?.id ?? staff?.id;
-    const resolved = directName || (id ? staffNameMap.get(String(id)) : undefined);
+    const resolved =
+      directName || (id ? staffNameMap.get(String(id)) : undefined);
     if (resolved) names.add(resolved);
   }
   for (const id of shift.assignedStaffIds ?? []) {
@@ -70,12 +76,17 @@ export default function ShiftsSection({
   onCreateShift,
   onEditShift,
   onAssignShift,
+  onAssignUnassigned,
   onDeleteShift,
 }: ShiftsSectionProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Shift | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingAssignUnassigned, setPendingAssignUnassigned] =
+    useState<Shift | null>(null);
+  const [isAssigningUnassigned, setIsAssigningUnassigned] = useState(false);
   const deleteModalRef = useRef<ModalHandle>(null);
+  const assignUnassignedModalRef = useRef<ModalHandle>(null);
 
   const filteredShifts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -106,6 +117,27 @@ export default function ShiftsSection({
     }
   };
 
+  const openAssignUnassignedConfirm = (shift: Shift) => {
+    setPendingAssignUnassigned(shift);
+    assignUnassignedModalRef.current?.open();
+  };
+
+  const closeAssignUnassignedConfirm = () => {
+    assignUnassignedModalRef.current?.close();
+    setPendingAssignUnassigned(null);
+  };
+
+  const handleConfirmAssignUnassigned = async () => {
+    if (!pendingAssignUnassigned || !onAssignUnassigned) return;
+    setIsAssigningUnassigned(true);
+    try {
+      await onAssignUnassigned(pendingAssignUnassigned);
+      closeAssignUnassignedConfirm();
+    } finally {
+      setIsAssigningUnassigned(false);
+    }
+  };
+
   return (
     <div className="card bg-base-100 border border-base-200 shadow-sm p-4 sm:p-6 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -119,8 +151,8 @@ export default function ShiftsSection({
             </span>
           </div>
           <p className="text-sm text-base-content/80 mt-0.5">
-            Create work shifts, configure grace periods, and assign staff members
-            to schedules.
+            Create work shifts, configure grace periods, and assign staff
+            members to schedules.
           </p>
         </div>
 
@@ -279,7 +311,7 @@ export default function ShiftsSection({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-base-200">
+                <div className="pt-3 border-t border-base-200 space-y-2.5">
                   <div className="flex items-center gap-1.5 text-xs text-base-content/75 min-w-0">
                     <Users className="size-3.5 shrink-0 text-primary" />
                     <span className="truncate">
@@ -294,20 +326,73 @@ export default function ShiftsSection({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onAssignShift(shift)}
-                    className="btn btn-sm btn-outline border-primary/35 text-primary hover:bg-primary hover:text-white hover:border-primary rounded-xl px-3 gap-1.5 shrink-0"
-                  >
-                    <UserPlus className="size-3.5" />
-                    <span>Assign staff</span>
-                  </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {onAssignUnassigned && (
+                      <button
+                        type="button"
+                        aria-label={`Assign unassigned employees to ${shift.name || "shift"}`}
+                        onClick={() => openAssignUnassignedConfirm(shift)}
+                        className="btn btn-sm btn-ghost border border-base-300 hover:border-primary/40 hover:bg-primary/5 hover:text-primary rounded-xl px-3 gap-1.5"
+                      >
+                        <UserCheck className="size-3.5" />
+                        <span>Assign unassigned</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onAssignShift(shift)}
+                      className="btn btn-sm btn-outline border-primary/35 text-primary hover:bg-primary hover:text-white hover:border-primary rounded-xl px-3 gap-1.5 shrink-0"
+                    >
+                      <UserPlus className="size-3.5" />
+                      <span>Assign staff</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <Modal
+        ref={assignUnassignedModalRef}
+        title="Auto-Assign Unassigned Employees"
+        maxWidth="max-w-md"
+        onClose={() => setPendingAssignUnassigned(null)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-base-content/80">
+            Assign{" "}
+            <span className="font-semibold text-base-content">
+              {pendingAssignUnassigned?.name || "this shift"}
+            </span>{" "}
+            to all employees who do not currently have a shift assigned?
+          </p>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-base-200">
+            <button
+              type="button"
+              onClick={closeAssignUnassignedConfirm}
+              disabled={isAssigningUnassigned}
+              className="btn btn-sm btn-ghost rounded-xl"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isAssigningUnassigned}
+              onClick={handleConfirmAssignUnassigned}
+              className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-4 gap-1.5"
+            >
+              <UserCheck className="size-3.5" />
+              <span>
+                {isAssigningUnassigned ? "Assigning..." : "Auto-assign"}
+              </span>
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         ref={deleteModalRef}

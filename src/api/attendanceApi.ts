@@ -312,6 +312,19 @@ export const useAssignShift = () => {
   });
 };
 
+export const useAssignShiftToUnassigned = () => {
+  const invalidate = useInvalidateAttendance();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data } = await apiClient.put<any>(
+        `/attendance/shifts/${id}/assignments/unassigned`,
+      );
+      return data?.data ?? data;
+    },
+    onSuccess: invalidate,
+  });
+};
+
 export const useUpdateTimezone = () => {
   const invalidate = useInvalidateAttendance();
   return useMutation({

@@ -382,7 +382,7 @@ export default function CaseDetailModal({
         {canAdvance && !showCloseInput && (
           <div>
             <label className="font-semibold text-base-content/80 mb-1 block">
-              Stage transition notes (optional)
+              Stage transition notes
             </label>
             <input
               type="text"

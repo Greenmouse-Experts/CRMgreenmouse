@@ -21,6 +21,7 @@ import type {
 } from "./-components/types";
 import {
   useAssignShift,
+  useAssignShiftToUnassigned,
   useAttendanceDashboard,
   useAttendanceRecords,
   useClockIn,
@@ -163,6 +164,7 @@ function RouteComponent() {
   const updateShiftMutation = useUpdateShift();
   const deleteShiftMutation = useDeleteShift();
   const assignShiftMutation = useAssignShift();
+  const assignUnassignedMutation = useAssignShiftToUnassigned();
 
   const [isCorrectionOpen, setIsCorrectionOpen] = useState(false);
   const [isClockModalOpen, setIsClockModalOpen] = useState(false);
@@ -434,6 +436,36 @@ function RouteComponent() {
     }
   };
 
+  const handleAssignUnassignedShift = async (shift: Shift) => {
+    try {
+      const result = await assignUnassignedMutation.mutateAsync(shift.id);
+      const count =
+        typeof result?.assignedCount === "number"
+          ? result.assignedCount
+          : typeof result?.count === "number"
+            ? result.count
+            : Array.isArray(result?.assignments)
+              ? result.assignments.length
+              : Array.isArray(result?.assigned)
+                ? result.assigned.length
+                : Array.isArray(result)
+                  ? result.length
+                  : undefined;
+      const shiftLabel = shift.name || "shift";
+      if (typeof count === "number") {
+        toast.success(
+          count === 0
+            ? "All active employees already have a shift assigned"
+            : `Assigned ${shiftLabel} to ${count} unassigned ${count === 1 ? "employee" : "employees"}`,
+        );
+      } else {
+        toast.success(`Auto-assigned ${shiftLabel} to unassigned employees`);
+      }
+    } catch (error) {
+      toast.error(extract_message(error as any));
+    }
+  };
+
   return (
     <div className="space-y-6 pb-12">
       <PageHeader title="Attendance & Time" description={todayFormatted}>
@@ -537,6 +569,7 @@ function RouteComponent() {
           setIsShiftModalOpen(true);
         }}
         onAssignShift={(shift) => setAssigningShift(shift)}
+        onAssignUnassigned={handleAssignUnassignedShift}
         onDeleteShift={handleDeleteShift}
       />
 
