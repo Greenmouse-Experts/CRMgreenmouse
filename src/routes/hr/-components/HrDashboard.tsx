@@ -40,6 +40,7 @@ import {
 } from "@/api/employeesApi";
 import { useLeaveRequests } from "@/api/leaveApi";
 import { useRecruitmentDashboard } from "@/api/recruitmentApi";
+import { useAttendanceSummaryReport } from "@/api/reportsApi";
 
 const hrPaths: Record<
   "employees" | "reports" | "attendance" | "recruitment" | "leave" | "payroll",
@@ -110,12 +111,19 @@ function ChartTooltip({
   return (
     <div className="rounded-lg border border-base-300 bg-base-100 px-3 py-2  shadow-lg">
       <p className="mb-1 font-medium text-base-content">{label}</p>
-      {payload.map((item) => (
-        <p key={item.name} style={{ color: item.color }}>
-          {item.value}
-          {item.name === "attendance" ? "%" : " employees"}
-        </p>
-      ))}
+      {payload.map((item) => {
+        const isAttendanceSeries =
+          item.name === "Present" ||
+          item.name === "Late" ||
+          item.name === "Absent";
+        return (
+          <p key={item.name} style={{ color: item.color }}>
+            {isAttendanceSeries
+              ? `${item.name}: ${item.value ?? 0}`
+              : `${item.value ?? 0}${item.name === "attendance" ? "%" : " employees"}`}
+          </p>
+        );
+      })}
     </div>
   );
 }
@@ -137,6 +145,9 @@ export default function HrDashboard() {
 
   const employeesQuery = useEmployees();
   const attendanceDashboardQuery = useAttendanceDashboard();
+  const attendanceSummaryQuery = useAttendanceSummaryReport({
+    period: "6_months",
+  });
   const recruitmentDashboardQuery = useRecruitmentDashboard();
   const leaveRequestsQuery = useLeaveRequests();
   const milestonesQuery = useUpcomingMilestones();
@@ -157,20 +168,35 @@ export default function HrDashboard() {
 
   const attendanceRaw: Record<string, any> = (attendanceDashboardQuery.data ??
     {}) as Record<string, any>;
+  const attendanceSummary = attendanceSummaryQuery.data;
+  const attendanceMetrics = attendanceSummary?.summary;
   const recruitmentRaw: Record<string, any> = (recruitmentDashboardQuery.data ??
     {}) as Record<string, any>;
 
+  const hasTodayPresent =
+    attendanceRaw.presentToday != null ||
+    attendanceRaw.present != null ||
+    attendanceRaw.presentCount != null;
+  const hasTodayAbsent =
+    attendanceRaw.absentToday != null ||
+    attendanceRaw.absent != null ||
+    attendanceRaw.absentCount != null;
+
   const presentToday = Number(
-    attendanceRaw.presentToday ??
-      attendanceRaw.present ??
-      attendanceRaw.presentCount ??
-      0,
+    hasTodayPresent
+      ? (attendanceRaw.presentToday ??
+          attendanceRaw.present ??
+          attendanceRaw.presentCount ??
+          0)
+      : (attendanceMetrics?.attendedDays ?? 0),
   );
   const absentToday = Number(
-    attendanceRaw.absentToday ??
-      attendanceRaw.absent ??
-      attendanceRaw.absentCount ??
-      0,
+    hasTodayAbsent
+      ? (attendanceRaw.absentToday ??
+          attendanceRaw.absent ??
+          attendanceRaw.absentCount ??
+          0)
+      : (attendanceMetrics?.absences ?? 0),
   );
   const onLeaveCount = Number(
     attendanceRaw.onLeave ?? attendanceRaw.onLeaveCount ?? 0,
@@ -268,15 +294,17 @@ export default function HrDashboard() {
       count: Number(stage.count ?? 0),
     }));
 
-  const attendanceDays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-  const attendanceData = attendanceDays.map((day, idx) => {
-    const key = `day${idx}`;
-    const val = attendanceRaw[key] ?? attendanceRaw[day];
-    return {
-      day,
-      attendance: typeof val === "number" ? val : 90 - idx * 2,
-    };
-  });
+  const attendanceData = [...(attendanceSummary?.dailyAttendance ?? [])]
+    .sort((a, b) => (a.dayOfWeek ?? 0) - (b.dayOfWeek ?? 0))
+    .map((item) => ({
+      day: item.day,
+      averagePresent: Number(item.averagePresent ?? 0),
+      averageLate: Number(item.averageLate ?? 0),
+      averageAbsent: Number(item.averageAbsent ?? 0),
+    }));
+
+  const attendanceRate = attendanceMetrics?.attendanceRate ?? 0;
+  const expectedDays = attendanceMetrics?.expectedDays ?? 0;
 
   const metrics = [
     {
@@ -294,16 +322,18 @@ export default function HrDashboard() {
       variant: "info",
     },
     {
-      title: "Present Today",
+      title: hasTodayPresent ? "Present Today" : "Attended Days",
       value: String(presentToday),
-      desc: "Attendance",
+      desc: attendanceMetrics
+        ? `${attendanceRate}% attendance rate`
+        : "Attendance",
       icon: <UserRoundCheck className="size-5" />,
       variant: "success",
     },
     {
-      title: "Absent Today",
+      title: hasTodayAbsent ? "Absent Today" : "Absences",
       value: String(absentToday),
-      desc: "No record",
+      desc: attendanceMetrics ? `${expectedDays} expected days` : "No record",
       icon: <UserRoundX className="size-5" />,
       variant: "error",
     },
@@ -364,6 +394,7 @@ export default function HrDashboard() {
   const isLoading =
     employeesQuery.isLoading ||
     attendanceDashboardQuery.isLoading ||
+    attendanceSummaryQuery.isLoading ||
     recruitmentDashboardQuery.isLoading ||
     leaveRequestsQuery.isLoading ||
     milestonesQuery.isLoading ||
@@ -607,8 +638,12 @@ export default function HrDashboard() {
 
         <div className="space-y-4 xl:col-span-5">
           <DashboardPanel
-            title="Attendance this week"
-            description="Daily attendance"
+            title="Attendance summary"
+            description={
+              attendanceMetrics
+                ? `Rate ${attendanceRate}% · ${attendanceMetrics.attendedDays ?? 0}/${expectedDays} days · ${attendanceMetrics.absences ?? 0} absences`
+                : "Daily attendance averages"
+            }
             action={
               <Link
                 to={hrPaths.attendance}
@@ -620,42 +655,61 @@ export default function HrDashboard() {
           >
             <div
               role="img"
-              aria-label="Attendance percentages for this week"
+              aria-label="Daily attendance averages"
               className="mt-4 h-40 w-full"
             >
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={attendanceData}
-                  margin={{ top: 4, right: 4, left: -26, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    stroke="var(--color-base-300)"
-                    strokeDasharray="3 3"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="day"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 10, fill: "var(--color-base-content)" }}
-                  />
-                  <YAxis
-                    domain={[70, 100]}
-                    ticks={[70, 80, 90, 100]}
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 10, fill: "var(--color-base-content)" }}
-                  />
-                  <Tooltip content={<ChartTooltip />} />
-                  <Bar
-                    dataKey="attendance"
-                    name="attendance"
-                    fill="var(--color-primary)"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={28}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+              {attendanceData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={attendanceData}
+                    margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
+                  >
+                    <CartesianGrid
+                      stroke="var(--color-base-300)"
+                      strokeDasharray="3 3"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="day"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "var(--color-base-content)" }}
+                    />
+                    <YAxis
+                      domain={[0, "auto"]}
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "var(--color-base-content)" }}
+                    />
+                    <Tooltip content={<ChartTooltip />} />
+                    <Bar
+                      dataKey="averagePresent"
+                      name="Present"
+                      fill="var(--color-primary)"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={20}
+                    />
+                    <Bar
+                      dataKey="averageLate"
+                      name="Late"
+                      fill="#f59e0b"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={20}
+                    />
+                    <Bar
+                      dataKey="averageAbsent"
+                      name="Absent"
+                      fill="#ef4444"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={20}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-base-content/70">
+                  No attendance summary data
+                </div>
+              )}
             </div>
           </DashboardPanel>
 

@@ -27,11 +27,54 @@ export interface HeadcountTurnoverResponse {
   insights: ReportInsight[];
 }
 
+export interface AttendanceSummaryDailyItem {
+  dayOfWeek?: number;
+  day: string;
+  averagePresent: number;
+  averageLate: number;
+  averageAbsent: number;
+}
+
+export interface AttendanceSummaryEmployeeItem {
+  staffId: string;
+  employee: string;
+  department?: string;
+  expectedDays: number;
+  presentDays: number;
+  lateDays: number;
+  absentDays: number;
+  overtimeMinutes?: number;
+  overtimeHours?: number;
+  scheduleConfigured?: boolean;
+}
+
 export interface AttendanceSummaryResponse {
-  kpis: ReportItem["kpis"];
-  chart: ReportChart;
-  cols: string[];
-  rows: (string | number)[][];
+  period?: {
+    period?: string;
+    from?: string;
+    to?: string;
+    timezone?: string;
+  };
+  filters?: {
+    departmentId?: string | null;
+    department?: string | null;
+  };
+  summary?: {
+    attendanceRate?: number;
+    averageLateArrivalsPerDay?: number;
+    absences?: number;
+    overtimeHours?: number;
+    expectedDays?: number;
+    attendedDays?: number;
+    lateDays?: number;
+    overtimeMinutes?: number;
+  };
+  dailyAttendance?: AttendanceSummaryDailyItem[];
+  employees?: AttendanceSummaryEmployeeItem[];
+  kpis?: ReportItem["kpis"];
+  chart?: ReportChart;
+  cols?: string[];
+  rows?: (string | number)[][];
   insights: ReportInsight[];
 }
 
