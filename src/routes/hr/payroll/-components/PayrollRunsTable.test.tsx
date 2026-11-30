@@ -96,30 +96,45 @@ describe("PayrollRunsTable", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Calculate" }));
+    const openRowMenu = (rowIndex: number) => {
+      const menus = document.querySelectorAll(".btn-circle.btn-ghost");
+      fireEvent.click(menus[rowIndex]);
+    };
+
+    const clickAction = (label: string) => {
+      fireEvent.click(screen.getByText(label));
+    };
+
+    openRowMenu(0);
+    clickAction("Calculate");
     expect(onCalculateRun).toHaveBeenCalledWith("run-draft");
 
-    const submitButtons = screen.getAllByRole("button", { name: "Submit" });
-    fireEvent.click(submitButtons[0]);
+    openRowMenu(0);
+    clickAction("Submit for approval");
     expect(onSubmitRun).toHaveBeenCalledWith("run-draft");
-    fireEvent.click(submitButtons[1]);
+
+    openRowMenu(1);
+    clickAction("Submit for approval");
     expect(onSubmitRun).toHaveBeenCalledWith("run-calculated");
 
-    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    openRowMenu(2);
+    clickAction("Approve");
     expect(onApproveRun).toHaveBeenCalledWith("run-pending");
 
-    fireEvent.click(screen.getByRole("button", { name: "Finalize" }));
+    openRowMenu(3);
+    clickAction("Finalize");
     expect(onFinalizeRun).toHaveBeenCalledWith("run-approved");
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    openRowMenu(4);
+    clickAction("Mark paid");
     expect(onMarkPaid).toHaveBeenCalledWith(sampleRuns[4]);
 
-    const auditButtons = screen.getAllByRole("button", { name: "Audit" });
-    fireEvent.click(auditButtons[0]);
+    openRowMenu(0);
+    clickAction("Download audit");
     expect(onDownloadAudit).toHaveBeenCalledWith("run-draft");
 
-    const detailButtons = screen.getAllByRole("button", { name: "Details" });
-    fireEvent.click(detailButtons[3]);
+    openRowMenu(3);
+    clickAction("View details");
     expect(onViewRun).toHaveBeenCalledWith(sampleRuns[3]);
   });
 });

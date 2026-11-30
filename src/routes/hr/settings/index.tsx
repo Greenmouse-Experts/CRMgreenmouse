@@ -1,5 +1,4 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { get_user_value } from "@/store/authStore";
 
 export const Route = createFileRoute("/hr/settings/")({
   component: RouteComponent,

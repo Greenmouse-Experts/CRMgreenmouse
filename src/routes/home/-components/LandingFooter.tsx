@@ -88,6 +88,12 @@ export default function LandingFooter() {
               FAQs
             </Link>
             <Link
+              to="/home/vacany"
+              className="hover:text-slate-950 transition-colors"
+            >
+              Careers
+            </Link>
+            <Link
               to="/home/contact-us"
               className="hover:text-slate-950 transition-colors"
             >

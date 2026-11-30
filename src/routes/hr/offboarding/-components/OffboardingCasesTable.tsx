@@ -266,7 +266,6 @@ export default function OffboardingCasesTable({
         item.status === "Notice period" ||
         item.status === "Completed" ||
         item.status === "Cancelled" ||
-        item.settlementStatus === "submitted" ||
         item.settlementStatus === "approved",
       render: (item) =>
         item.settlement || item.settlementStatus

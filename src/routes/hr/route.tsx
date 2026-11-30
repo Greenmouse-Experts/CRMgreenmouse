@@ -8,7 +8,6 @@ import {
   CircleUserRound,
   Gavel,
   GraduationCap,
-  Kanban,
   LayoutDashboard,
   LogOut,
   NotebookPen,

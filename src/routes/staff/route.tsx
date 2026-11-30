@@ -9,7 +9,6 @@ import {
   CircleUserRound,
   GraduationCap,
   LayoutDashboard,
-  ListChecks,
   Scale,
   Settings,
   Users,

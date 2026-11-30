@@ -3,13 +3,15 @@ import {
   Calculator,
   Check,
   Download,
-  FileText,
+  Eye,
   Search,
   Send,
   ShieldCheck,
   Wallet,
   X,
 } from "lucide-react";
+import CustomTable, { type columnType } from "@/components/tables/CustomTable";
+import type { Actions } from "@/components/tables/pop-up";
 import { formatCurrency } from "./payrollData";
 import type { PayrollRun, PayrollRunStatus } from "./types";
 
@@ -115,11 +117,164 @@ export default function PayrollRunsTable({
       return (
         run.id.toLowerCase().includes(q) ||
         run.period.toLowerCase().includes(q) ||
-        run.preparedBy.toLowerCase().includes(q)
+        (run.preparedBy ?? "").toLowerCase().includes(q)
       );
     }
     return true;
   });
+
+  const columns: columnType<PayrollRun>[] = [
+    {
+      key: "id",
+      label: "Run",
+      render: (value) => (
+        <span className="font-mono font-medium text-base-content/80">
+          {value}
+        </span>
+      ),
+    },
+    {
+      key: "period",
+      label: "Period",
+      render: (_value, run) => (
+        <div>
+          <div className="font-semibold text-base-content">{run.period}</div>
+          <div className="text-[11px] text-base-content/80">
+            {run.cycle} · {run.preparedBy || "—"}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "payDate",
+      label: "Pay date",
+      render: (value) => (
+        <span className="text-base-content/80">{value || "—"}</span>
+      ),
+    },
+    {
+      key: "employees",
+      label: "Staff",
+      render: (value) => (
+        <span className="text-base-content/80">{value ?? 0}</span>
+      ),
+    },
+    {
+      key: "gross",
+      label: "Gross",
+      render: (value) => (
+        <span className="font-medium text-base-content">
+          {formatCurrency(Number(value) || 0)}
+        </span>
+      ),
+    },
+    {
+      key: "net",
+      label: "Net",
+      render: (value) => (
+        <span className="font-semibold text-base-content">
+          {formatCurrency(Number(value) || 0)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (value) => getStatusBadge(value as PayrollRunStatus),
+    },
+  ];
+
+  // Each action is shown only for the statuses where it applies; `disabled`
+  // makes PopUp skip the item entirely.
+  const actions: Actions<PayrollRun>[] = [
+    {
+      key: "calculate",
+      label: "Calculate",
+      render: () => (
+        <span className="flex items-center gap-1.5">
+          <Calculator className="size-3.5" /> Calculate
+        </span>
+      ),
+      disabled: (run) => run.status !== "Draft",
+      action: (run) => onCalculateRun(run.id),
+    },
+    {
+      key: "submit",
+      label: "Submit for approval",
+      render: () => (
+        <span className="flex items-center gap-1.5">
+          <Send className="size-3.5" /> Submit for approval
+        </span>
+      ),
+      disabled: (run) => run.status !== "Draft" && run.status !== "Calculated",
+      action: (run) => onSubmitRun(run.id),
+    },
+    {
+      key: "approve",
+      label: "Approve",
+      render: () => (
+        <span className="flex items-center gap-1.5 text-emerald-600">
+          <Check className="size-3.5" /> Approve
+        </span>
+      ),
+      disabled: (run) => run.status !== "Pending Approval",
+      action: (run) => onApproveRun(run.id),
+    },
+    {
+      key: "finalize",
+      label: "Finalize",
+      render: () => (
+        <span className="flex items-center gap-1.5 text-indigo-600">
+          <ShieldCheck className="size-3.5" /> Finalize
+        </span>
+      ),
+      disabled: (run) => run.status !== "Approved",
+      action: (run) => onFinalizeRun(run.id),
+    },
+    {
+      key: "mark-paid",
+      label: "Mark paid",
+      render: () => (
+        <span className="flex items-center gap-1.5 text-emerald-600">
+          <Wallet className="size-3.5" /> Mark paid
+        </span>
+      ),
+      disabled: (run) => run.status !== "Finalized",
+      action: (run) => onMarkPaid(run),
+    },
+    {
+      key: "cancel",
+      label: "Cancel run",
+      render: () => (
+        <span className="flex items-center gap-1.5 text-error">
+          <X className="size-3.5" /> Cancel run
+        </span>
+      ),
+      disabled: (run) => run.status !== "Pending Approval",
+      action: (run) => onCancelRun(run.id),
+    },
+    {
+      key: "details",
+      label: "View details",
+      render: () => (
+        <span className="flex items-center gap-1.5">
+          <Eye className="size-3.5" /> View details
+        </span>
+      ),
+      action: (run) => onViewRun(run),
+    },
+    {
+      key: "audit",
+      label: "Download audit",
+      render: () => (
+        <span className="flex items-center gap-1.5">
+          <Download className="size-3.5" /> Download audit
+        </span>
+      ),
+      disabled: (run) => run.status === "Cancelled",
+      action: (run) => onDownloadAudit(run.id),
+    },
+  ];
 
   return (
     <div className="card bg-base-100 border border-base-200 shadow-sm p-4 sm:p-6 space-y-4">
@@ -167,164 +322,19 @@ export default function PayrollRunsTable({
         ))}
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="table table-sm w-full">
-          <thead>
-            <tr className="border-b border-base-200 font-semibold text-base-content/80">
-              <th>Run</th>
-              <th>Period</th>
-              <th>Pay date</th>
-              <th>Staff</th>
-              <th>Gross</th>
-              <th>Net</th>
-              <th>Status</th>
-              <th className="text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-base-200">
-            {filteredRuns.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={8}
-                  className="py-8 text-center text-base-content/80 italic"
-                >
-                  No payroll runs match this filter.
-                </td>
-              </tr>
-            ) : (
-              filteredRuns.map((run) => (
-                <tr
-                  key={run.id}
-                  onClick={() => onViewRun(run)}
-                  className="hover:bg-base-200/80 cursor-pointer transition-colors"
-                >
-                  <td className="font-mono font-medium text-base-content/80">
-                    {run.id}
-                  </td>
-                  <td>
-                    <div className="font-semibold text-base-content">
-                      {run.period}
-                    </div>
-                    <div className="text-[11px] text-base-content/80">
-                      {run.cycle} · {run.preparedBy}
-                    </div>
-                  </td>
-                  <td className="text-base-content/80">{run.payDate}</td>
-                  <td className="text-base-content/80">{run.employees}</td>
-                  <td className="font-medium text-base-content">
-                    {formatCurrency(run.gross)}
-                  </td>
-                  <td className="font-semibold text-base-content">
-                    {formatCurrency(run.net)}
-                  </td>
-                  <td>{getStatusBadge(run.status)}</td>
-                  <td
-                    className="text-right"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      {run.status === "Draft" && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onCalculateRun(run.id)}
-                            className="btn btn-sm btn-outline rounded-lg px-2.5 gap-1"
-                          >
-                            <Calculator className="size-3" />
-                            <span>Calculate</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onSubmitRun(run.id)}
-                            className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-lg px-2.5 gap-1 shadow-2xs"
-                          >
-                            <Send className="size-3" />
-                            <span>Submit</span>
-                          </button>
-                        </>
-                      )}
-                      {run.status === "Calculated" && (
-                        <button
-                          type="button"
-                          onClick={() => onSubmitRun(run.id)}
-                          className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-lg px-2.5 gap-1 shadow-2xs"
-                        >
-                          <Send className="size-3" />
-                          <span>Submit</span>
-                        </button>
-                      )}
-                      {run.status === "Pending Approval" && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onApproveRun(run.id)}
-                            className="btn btn-sm bg-emerald-600 text-white hover:bg-emerald-700 border-0 rounded-lg px-2.5 gap-1 shadow-2xs"
-                          >
-                            <Check className="size-3" />
-                            <span>Approve</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onCancelRun(run.id)}
-                            className="btn btn-sm btn-outline btn-error rounded-lg px-2.5 gap-1"
-                          >
-                            <X className="size-3" />
-                            <span>Cancel</span>
-                          </button>
-                        </>
-                      )}
-                      {run.status === "Approved" && (
-                        <button
-                          type="button"
-                          onClick={() => onFinalizeRun(run.id)}
-                          className="btn btn-sm bg-indigo-600 text-white hover:bg-indigo-700 border-0 rounded-lg px-2.5 gap-1 shadow-2xs"
-                        >
-                          <ShieldCheck className="size-3" />
-                          <span>Finalize</span>
-                        </button>
-                      )}
-                      {run.status === "Finalized" && (
-                        <button
-                          type="button"
-                          onClick={() => onMarkPaid(run)}
-                          className="btn btn-sm bg-emerald-600 text-white hover:bg-emerald-700 border-0 rounded-lg px-2.5 gap-1 shadow-2xs"
-                        >
-                          <Wallet className="size-3" />
-                          <span>Mark paid</span>
-                        </button>
-                      )}
-                      {run.status !== "Cancelled" && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onViewRun(run)}
-                            className="btn btn-sm btn-ghost rounded-lg px-2.5 gap-1"
-                          >
-                            <FileText className="size-3" />
-                            <span>Details</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDownloadAudit(run.id)}
-                            className="btn btn-sm btn-ghost rounded-lg px-2.5 gap-1"
-                            title="Download run audit"
-                          >
-                            <Download className="size-3" />
-                            <span>Audit</span>
-                          </button>
-                        </>
-                      )}
-                      {run.status === "Cancelled" && (
-                        <span className="text-base-content/80">—</span>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      {filteredRuns.length === 0 ? (
+        <div className="py-8 text-center text-base-content/80 italic">
+          No payroll runs match this filter.
+        </div>
+      ) : (
+        <CustomTable
+          ring={false}
+          data={filteredRuns}
+          columns={columns}
+          actions={actions}
+          onRowClick={(run: PayrollRun) => onViewRun(run)}
+        />
+      )}
     </div>
   );
 }

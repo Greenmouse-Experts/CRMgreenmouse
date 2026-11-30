@@ -50,41 +50,6 @@ export default function DisciplinaryCasesTable({
     return true;
   });
 
-  const getStatusBadge = (status: CaseStatus) => {
-    switch (status) {
-      case "Under Review":
-      case "Investigation":
-        return (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-sm font-semibold text-amber-700 border border-amber-200">
-            <span className="size-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-            {status}
-          </span>
-        );
-      case "Hearing Scheduled":
-        return (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-0.5 text-sm font-semibold text-blue-700 border border-blue-200">
-            <span className="size-1.5 rounded-full bg-blue-500 shrink-0" />
-            Hearing scheduled
-          </span>
-        );
-      case "Closed":
-        return (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold text-emerald-700 border border-emerald-200">
-            <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-            Closed
-          </span>
-        );
-      case "Decision Pending":
-      case "Appealed":
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-0.5 text-sm font-semibold text-purple-700 border border-purple-200">
-            {status}
-          </span>
-        );
-    }
-  };
-
   const getSeverityBadge = (severity: CaseSeverity) => {
     const normalized = String(severity).toLowerCase();
     if (normalized.includes("gross")) {

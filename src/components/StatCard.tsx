@@ -38,6 +38,7 @@ export default function StatCard({
 }: StatCardProps) {
   const iconStyle =
     colorClass || variantStyles[variant] || variantStyles.default;
+
   return (
     <div
       className={`card bg-base-100/80 backdrop-blur-md border border-base-200 shadow-sm p-4 hover:shadow-md transition-all duration-200 ${className}`}
@@ -50,17 +51,17 @@ export default function StatCard({
           <h3 className="text-xl font-semibold text-base-content mt-1 truncate">
             {value}
           </h3>
-          {/*{desc && (
+          {desc && (
             <p className="text-sm text-base-content/80 mt-0.5 truncate">
               {desc}
             </p>
-          )}*/}
+          )}
         </div>
-        {/*{icon && (
+        {icon && (
           <div className={`p-3 rounded-xl border shrink-0 ${iconStyle}`}>
             {icon}
           </div>
-        )}*/}
+        )}
       </div>
     </div>
   );
