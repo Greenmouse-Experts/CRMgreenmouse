@@ -58,7 +58,7 @@ export default function AppraisalsTable({
               Appraisals
             </h2>
             <p className=" text-base-content/80">
-              Q4 employee reviews, reviewer assignments, and ratings.
+              Employee reviews, reviewer assignments, and ratings.
             </p>
           </div>
         </div>
@@ -68,54 +68,60 @@ export default function AppraisalsTable({
         </span>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="table table-sm w-full">
-          <thead>
-            <tr className="border-b border-base-200  font-semibold text-base-content/80">
-              <th>Employee</th>
-              <th>Reviewer</th>
-              <th>Rating</th>
-              <th className="text-right">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-base-200 ">
-            {appraisals.map((item) => (
-              <tr
-                key={item.id}
-                onClick={() => onSelectAppraisal?.(item)}
-                className="hover:bg-base-200/80 cursor-pointer transition-colors"
-              >
-                <td>
-                  <div className="flex items-center gap-2.5">
-                    <div className="size-7 rounded-full bg-primary/10 text-primary font-bold text-[11px] flex items-center justify-center shrink-0">
-                      {getInitials(item.employee)}
-                    </div>
-                    <span className="font-semibold text-base-content">
-                      {item.employee}
-                    </span>
-                  </div>
-                </td>
-
-                <td className="text-base-content/80 font-medium">
-                  {item.reviewer}
-                </td>
-
-                <td>
-                  {item.rating !== "—" ? (
-                    <span className="font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md ">
-                      {item.rating} / 5.0
-                    </span>
-                  ) : (
-                    <span className="text-base-content/80">—</span>
-                  )}
-                </td>
-
-                <td className="text-right">{getStatusBadge(item.status)}</td>
+      {appraisals.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-base-300 p-8 text-center text-sm text-base-content/70">
+          No appraisals found for the selected view.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="table table-sm w-full">
+            <thead>
+              <tr className="border-b border-base-200  font-semibold text-base-content/80">
+                <th>Employee</th>
+                <th>Reviewer</th>
+                <th>Rating</th>
+                <th className="text-right">Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-base-200 ">
+              {appraisals.map((item) => (
+                <tr
+                  key={item.id}
+                  onClick={() => onSelectAppraisal?.(item)}
+                  className="hover:bg-base-200/80 cursor-pointer transition-colors"
+                >
+                  <td>
+                    <div className="flex items-center gap-2.5">
+                      <div className="size-7 rounded-full bg-primary/10 text-primary font-bold text-[11px] flex items-center justify-center shrink-0">
+                        {getInitials(item.employee)}
+                      </div>
+                      <span className="font-semibold text-base-content">
+                        {item.employee}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="text-base-content/80 font-medium">
+                    {item.reviewer}
+                  </td>
+
+                  <td>
+                    {item.rating !== "—" ? (
+                      <span className="font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md ">
+                        {item.rating} / 5.0
+                      </span>
+                    ) : (
+                      <span className="text-base-content/80">—</span>
+                    )}
+                  </td>
+
+                  <td className="text-right">{getStatusBadge(item.status)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

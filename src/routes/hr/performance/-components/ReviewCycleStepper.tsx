@@ -1,30 +1,57 @@
-import { CheckCircle2, Clock, CircleDot } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, CircleDot } from "lucide-react";
 import { REVIEW_CYCLE_STEPS } from "./performanceData";
 
 interface ReviewCycleStepperProps {
   currentStepIndex?: number;
+  cycleName?: string;
+  dueDate?: string;
+  onAdvanceStage?: () => void;
+  isAdvancing?: boolean;
 }
 
 export default function ReviewCycleStepper({
   currentStepIndex = 1, // 0-indexed: 1 = Self assessment
+  cycleName,
+  dueDate,
+  onAdvanceStage,
+  isAdvancing = false,
 }: ReviewCycleStepperProps) {
+  const isFinalStage = currentStepIndex >= REVIEW_CYCLE_STEPS.length - 1;
+
   return (
     <div className="card bg-base-100 border border-base-200 shadow-sm p-4 sm:p-6 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-base-200 pb-3">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-base-content">
-            Review cycle
+            {cycleName ? `Workflow · ${cycleName}` : "Review cycle"}
           </h2>
-          <p className=" text-base-content/80 mt-0.5">
-            5-stage evaluation workflow from goal assignment through sign-off.
+          <p className="text-sm text-base-content/80 mt-0.5">
+            {dueDate
+              ? `5-stage evaluation workflow · Due ${dueDate.slice(0, 10)}`
+              : "5-stage evaluation workflow from goal assignment through sign-off."}
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1  font-semibold text-primary">
-          <Clock className="size-3.5" />
-          <span>
-            Stage {currentStepIndex + 1} of {REVIEW_CYCLE_STEPS.length}:{" "}
-            {REVIEW_CYCLE_STEPS[currentStepIndex]}
-          </span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs sm:text-sm font-semibold text-primary">
+            <Clock className="size-3.5" />
+            <span>
+              Stage {currentStepIndex + 1} of {REVIEW_CYCLE_STEPS.length}:{" "}
+              {REVIEW_CYCLE_STEPS[currentStepIndex]}
+            </span>
+          </div>
+
+          {onAdvanceStage && !isFinalStage && (
+            <button
+              type="button"
+              onClick={onAdvanceStage}
+              disabled={isAdvancing}
+              className="btn btn-xs sm:btn-sm btn-outline border-base-300 rounded-xl gap-1.5 font-medium"
+            >
+              <span>{isAdvancing ? "Advancing..." : "Advance stage"}</span>
+              <ArrowRight className="size-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -46,7 +73,7 @@ export default function ReviewCycleStepper({
               }`}
             >
               <div
-                className={`size-8 rounded-full flex items-center justify-center  font-bold shrink-0 transition-colors ${
+                className={`size-8 rounded-full flex items-center justify-center font-bold shrink-0 transition-colors ${
                   isCurrent
                     ? "bg-primary text-white shadow-xs"
                     : isCompleted
@@ -68,7 +95,7 @@ export default function ReviewCycleStepper({
                   Step {idx + 1}
                 </span>
                 <span
-                  className={` font-bold leading-tight block ${
+                  className={`font-bold leading-tight block ${
                     isCurrent
                       ? "text-primary"
                       : isCompleted

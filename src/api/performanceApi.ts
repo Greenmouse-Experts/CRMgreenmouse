@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient from "./simpleApi";
+import { get_user_value } from "@/store/authStore";
 
 export interface PerformanceCycle {
   id: string;
@@ -44,7 +45,7 @@ export interface PerformanceAppraisal {
 
 const queryRoot = ["performance"] as const;
 
-const unwrapList = <T,>(data: any, keys: string[]): T[] => {
+const unwrapList = <T>(data: any, keys: string[]): T[] => {
   if (Array.isArray(data)) return data as T[];
   if (Array.isArray(data?.data)) return data.data as T[];
   for (const key of keys) {
@@ -58,15 +59,30 @@ const unwrapOne = <T>(data: any): T =>
   (data?.data?.data ?? data?.data ?? data?.payload ?? data) as T;
 
 const authConfig = () => {
-  const { get_user_value } = require("@/store/authStore");
   const token = get_user_value()?.accessToken;
-  return { headers: { Authorization: `Bearer ${token}` } };
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 };
 
 const useInvalidatePerformance = () => {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: queryRoot });
 };
+
+/* -------------------------------------------------------------------------- */
+/* Overview                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export const usePerformanceMineOverview = () =>
+  useQuery<any>({
+    queryKey: [...queryRoot, "mine", "overview"],
+    queryFn: async () => {
+      const { data } = await apiClient.get<any>(
+        "/performance/mine/overview",
+        authConfig(),
+      );
+      return unwrapOne<any>(data);
+    },
+  });
 
 /* -------------------------------------------------------------------------- */
 /* Cycles                                                                     */
