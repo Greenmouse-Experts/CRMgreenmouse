@@ -66,7 +66,7 @@ function RouteComponent() {
       id: g.id,
       title: g.title,
       progress: g.progress ?? 0,
-      assignedTo: g.employeeId,
+      assignedTo: g.employeeName || g.employeeId,
       cycle: g.cycle ?? currentCycle?.name ?? "",
       category: (g.category as TeamGoal["category"]) ?? "Business",
       kpi: g.measure,

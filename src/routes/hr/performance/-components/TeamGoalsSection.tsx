@@ -1,8 +1,28 @@
 import type { TeamGoal } from "./types";
-import { Target, TrendingUp } from "lucide-react";
+import { Calendar, Target, TrendingUp, User } from "lucide-react";
 
 interface TeamGoalsSectionProps {
   goals: TeamGoal[];
+}
+
+function formatMetricNumber(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function formatGoalTarget(goal: TeamGoal): string {
+  const unit = goal.kpi ? ` ${goal.kpi}` : "";
+  if (goal.targetValue != null) {
+    if (goal.currentValue != null) {
+      return `${formatMetricNumber(goal.currentValue)} / ${formatMetricNumber(goal.targetValue)}${unit}`;
+    }
+    return `${formatMetricNumber(goal.targetValue)}${unit}`;
+  }
+  if (goal.target) {
+    return `${goal.target}${unit}`;
+  }
+  return "100%";
 }
 
 export default function TeamGoalsSection({ goals }: TeamGoalsSectionProps) {
@@ -24,13 +44,13 @@ export default function TeamGoalsSection({ goals }: TeamGoalsSectionProps) {
             <h2 className="text-base sm:text-lg font-bold text-base-content">
               Team goals
             </h2>
-            <p className=" text-base-content/80">
+            <p className="text-xs sm:text-sm text-base-content/80">
               Strategic objectives, target metrics, and real-time pace.
             </p>
           </div>
         </div>
 
-        <span className="badge badge-sm badge-ghost  font-semibold">
+        <span className="badge badge-sm badge-ghost font-semibold">
           {goals.length} active
         </span>
       </div>
@@ -45,15 +65,29 @@ export default function TeamGoalsSection({ goals }: TeamGoalsSectionProps) {
             return (
               <div
                 key={goal.id}
-                className="p-3.5 rounded-xl border border-base-200/80 bg-base-200/30 hover:bg-base-200/80 transition-colors space-y-2"
+                className="p-3.5 rounded-xl border border-base-200/80 bg-base-200/30 hover:bg-base-200/80 transition-colors space-y-2.5"
               >
-                <div className="flex items-center justify-between sm:text-sm font-medium">
-                  <span className="text-base-content font-semibold truncate pr-2">
-                    {goal.title}
-                  </span>
-                  <span className="font-bold text-primary shrink-0">
-                    {goal.progress}%
-                  </span>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="text-sm sm:text-base text-base-content font-semibold block truncate">
+                      {goal.title}
+                    </span>
+                    {goal.description && (
+                      <p className="text-xs text-base-content/70 line-clamp-2">
+                        {goal.description}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {goal.weight != null && (
+                      <span className="badge badge-xs badge-ghost font-medium">
+                        Weight: {formatMetricNumber(goal.weight)}%
+                      </span>
+                    )}
+                    <span className="text-sm font-bold text-primary">
+                      {goal.progress}%
+                    </span>
+                  </div>
                 </div>
 
                 <progress
@@ -62,17 +96,24 @@ export default function TeamGoalsSection({ goals }: TeamGoalsSectionProps) {
                   max="100"
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-base-content/80 pt-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <TrendingUp className="size-3 text-base-content/80" />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/80 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <TrendingUp className="size-3.5 text-base-content/70" />
                       <span>
-                        Target: <strong>{goal.target || "100%"}</strong>
+                        Target: <strong>{formatGoalTarget(goal)}</strong>
                       </span>
-                    </div>
+                    </span>
                     {goal.assignedTo && (
-                      <span className="text-base-content/70">
-                        · {goal.assignedTo}
+                      <span className="inline-flex items-center gap-1 text-base-content/75">
+                        <User className="size-3 text-base-content/60" />
+                        <span>{goal.assignedTo}</span>
+                      </span>
+                    )}
+                    {goal.due && (
+                      <span className="inline-flex items-center gap-1 text-base-content/75">
+                        <Calendar className="size-3 text-base-content/60" />
+                        <span>Due {goal.due}</span>
                       </span>
                     )}
                   </div>

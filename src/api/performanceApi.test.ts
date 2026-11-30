@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import apiClient from "./simpleApi";
 import {
   toUiAppraisal,
+  toUiGoal,
   useCalibrateAppraisal,
   useCalibrationHistory,
   useCreatePerformanceGoal,
@@ -81,10 +82,19 @@ describe("performanceApi", () => {
         data: {
           data: [
             {
-              id: "goal-1",
-              employeeId: "emp-1",
-              title: "Ship v2",
-              category: "Delivery",
+              goal: {
+                id: "goal-1",
+                cycleId: "cycle-1",
+                employeeId: "emp-1",
+                title: "Ship v2",
+                category: "Delivery",
+                measure: "csat",
+                targetValue: "50.0000",
+                currentValue: "25.0000",
+                weight: "25.00",
+                dueDate: "2026-11-30",
+              },
+              employeeName: "emp new",
             },
           ],
         },
@@ -121,6 +131,15 @@ describe("performanceApi", () => {
         headers: { Authorization: "Bearer test-token-123" },
       },
     );
+    expect(goalsHook.result.current.data?.[0]).toMatchObject({
+      id: "goal-1",
+      title: "Ship v2",
+      employeeName: "emp new",
+      targetValue: 50,
+      currentValue: 25,
+      weight: 25,
+      progress: 50,
+    });
     expect(apiClient.get).toHaveBeenCalledWith("/performance/appraisals", {
       headers: { Authorization: "Bearer test-token-123" },
     });
@@ -128,6 +147,46 @@ describe("performanceApi", () => {
       headers: { Authorization: "Bearer test-token-123" },
     });
     expect(overviewHook.result.current.data).toEqual({ completedGoals: 3 });
+  });
+
+  it("flattens wrapped goal payload and normalizes decimal strings in toUiGoal", () => {
+    const flattened = toUiGoal({
+      goal: {
+        id: "d4709797-d971-4862-aeaa-25ae16559614",
+        tenantId: "a3ccb66a-4a44-40e6-b0b0-5ffcd7ce8c51",
+        cycleId: "4302f4be-69eb-4add-a040-a28c7f975bcc",
+        employeeId: "3da2631c-03c3-4a27-96f6-a799ff487eed",
+        title: "test",
+        category: "Business",
+        measure: "csat",
+        targetValue: "50.0000",
+        currentValue: "0.0000",
+        weight: "25.00",
+        startDate: "2026-11-30",
+        dueDate: "2026-11-30",
+        description: "test tes",
+        progressNote: null,
+        evidenceUrl: null,
+      },
+      employeeName: "emp new",
+    });
+
+    expect(flattened).toMatchObject({
+      id: "d4709797-d971-4862-aeaa-25ae16559614",
+      cycleId: "4302f4be-69eb-4add-a040-a28c7f975bcc",
+      employeeId: "3da2631c-03c3-4a27-96f6-a799ff487eed",
+      employeeName: "emp new",
+      title: "test",
+      category: "Business",
+      measure: "csat",
+      targetValue: 50,
+      currentValue: 0,
+      weight: 25,
+      startDate: "2026-11-30",
+      dueDate: "2026-11-30",
+      description: "test tes",
+      progress: 0,
+    });
   });
 
   it("flattens wrapped appraisal payload in toUiAppraisal", () => {

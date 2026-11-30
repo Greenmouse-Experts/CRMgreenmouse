@@ -19,6 +19,26 @@ interface PersonalGoalsSectionProps {
   }) => Promise<void>;
 }
 
+function formatMetricNumber(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function formatGoalTarget(goal: TeamGoal): string {
+  const unit = goal.kpi ? ` ${goal.kpi}` : "";
+  if (goal.targetValue != null) {
+    if (goal.currentValue != null) {
+      return `${formatMetricNumber(goal.currentValue)} / ${formatMetricNumber(goal.targetValue)}${unit}`;
+    }
+    return `${formatMetricNumber(goal.targetValue)}${unit}`;
+  }
+  if (goal.target) {
+    return `${goal.target}${unit}`;
+  }
+  return "100%";
+}
+
 export default function PersonalGoalsSection({
   goals,
   onUpdateProgress,
@@ -40,7 +60,9 @@ export default function PersonalGoalsSection({
   ) => {
     setEditingGoalId(goal.id);
     setCurrentValueInput(
-      goal.currentValue != null ? String(goal.currentValue) : String(goal.progress),
+      goal.currentValue != null
+        ? String(goal.currentValue)
+        : String(goal.progress),
     );
     setProgressNote("");
   };
@@ -81,7 +103,8 @@ export default function PersonalGoalsSection({
               My Goals & KPIs
             </h2>
             <p className="text-xs sm:text-sm text-base-content/80">
-              Your assigned objectives, targets, weightings, and completion pace.
+              Your assigned objectives, targets, weightings, and completion
+              pace.
             </p>
           </div>
         </div>
@@ -114,8 +137,13 @@ export default function PersonalGoalsSection({
                     <span className="text-base-content font-semibold block truncate">
                       {goal.title}
                     </span>
+                    {goal.description && (
+                      <p className="text-xs text-base-content/70 line-clamp-2 mt-0.5">
+                        {goal.description}
+                      </p>
+                    )}
                     {goal.kpi && (
-                      <span className="text-xs text-base-content/70 block">
+                      <span className="text-xs text-base-content/70 block mt-0.5">
                         Measure: {goal.kpi}
                       </span>
                     )}
@@ -147,11 +175,12 @@ export default function PersonalGoalsSection({
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="inline-flex items-center gap-1">
                       <TrendingUp className="size-3 text-base-content/70" />
-                      Target: <strong>{goal.target || "100%"}</strong>
+                      Target: <strong>{formatGoalTarget(goal)}</strong>
                     </span>
                     {goal.weight != null && (
                       <span>
-                        Weight: <strong>{goal.weight}%</strong>
+                        Weight:{" "}
+                        <strong>{formatMetricNumber(goal.weight)}%</strong>
                       </span>
                     )}
                     {goal.due && (

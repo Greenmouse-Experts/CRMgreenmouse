@@ -198,7 +198,10 @@ function RouteComponent() {
                       id: g.id,
                       title: g.title,
                       progress: g.progress ?? 0,
-                      assignedTo: employeeNameMap[g.employeeId] ?? g.employeeId,
+                      assignedTo:
+                        g.employeeName ||
+                        employeeNameMap[g.employeeId] ||
+                        g.employeeId,
                       cycle: g.cycle ?? activeCycle?.name ?? "",
                       category:
                         (g.category as TeamGoal["category"]) ?? "Business",
@@ -207,8 +210,11 @@ function RouteComponent() {
                         g.targetValue != null
                           ? String(g.targetValue)
                           : undefined,
+                      currentValue: g.currentValue,
+                      targetValue: g.targetValue,
                       weight: g.weight,
                       due: g.dueDate,
+                      description: g.description,
                     }));
                     return <TeamGoalsSection goals={teamGoals} />;
                   }}

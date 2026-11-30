@@ -53,8 +53,11 @@ export interface TeamGoal {
   category?: "Business" | "Customer" | "Process" | "Learning & growth";
   kpi?: string;
   target?: string;
+  currentValue?: number;
+  targetValue?: number;
   weight?: number;
   due?: string;
+  description?: string;
 }
 
 export interface AssignGoalPayload {

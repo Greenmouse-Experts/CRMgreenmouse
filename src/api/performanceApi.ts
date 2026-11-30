@@ -14,7 +14,10 @@ export interface PerformanceCycle {
 
 export interface PerformanceGoal {
   id: string;
+  cycleId?: string;
   employeeId: string;
+  employeeName?: string;
+  cycle?: string;
   title: string;
   category: string;
   measure?: string;
@@ -24,6 +27,8 @@ export interface PerformanceGoal {
   startDate?: string;
   dueDate?: string;
   description?: string;
+  progressNote?: string | null;
+  evidenceUrl?: string | null;
   progress?: number;
   [key: string]: any;
 }
@@ -61,6 +66,59 @@ const unwrapList = <T>(data: any, keys: string[]): T[] => {
 
 const unwrapOne = <T>(data: any): T =>
   (data?.data?.data ?? data?.data ?? data?.payload ?? data) as T;
+
+const toNumericValue = (value: unknown): number | undefined => {
+  if (value === null || value === undefined || value === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+/**
+ * The goals endpoint returns each row wrapped as
+ * `{ goal: {...}, employeeName }`, with decimal string fields.
+ * Flatten and normalize it into `PerformanceGoal`.
+ */
+export function toUiGoal(raw: any): PerformanceGoal {
+  const goal = raw?.goal ?? raw ?? {};
+  const targetValue = toNumericValue(goal.targetValue ?? raw?.targetValue);
+  const currentValue = toNumericValue(goal.currentValue ?? raw?.currentValue);
+  const weight = toNumericValue(goal.weight ?? raw?.weight);
+  const explicitProgress = toNumericValue(goal.progress ?? raw?.progress);
+
+  const progress =
+    explicitProgress !== undefined
+      ? Math.min(100, Math.max(0, Math.round(explicitProgress)))
+      : targetValue !== undefined &&
+          targetValue > 0 &&
+          currentValue !== undefined
+        ? Math.min(
+            100,
+            Math.max(0, Math.round((currentValue / targetValue) * 100)),
+          )
+        : 0;
+
+  return {
+    ...goal,
+    id: goal.id ?? raw?.id ?? "",
+    cycleId: goal.cycleId ?? raw?.cycleId,
+    employeeId: goal.employeeId ?? raw?.employeeId ?? "",
+    employeeName:
+      raw?.employeeName ?? goal.employeeName ?? goal.employee ?? raw?.employee,
+    cycle: raw?.cycleName ?? goal.cycleName ?? goal.cycle ?? raw?.cycle,
+    title: goal.title ?? raw?.title ?? "",
+    category: goal.category ?? raw?.category ?? "Business",
+    measure: goal.measure ?? raw?.measure,
+    targetValue,
+    currentValue,
+    weight,
+    startDate: goal.startDate ?? raw?.startDate,
+    dueDate: goal.dueDate ?? raw?.dueDate,
+    description: goal.description ?? raw?.description,
+    progressNote: goal.progressNote ?? raw?.progressNote ?? null,
+    evidenceUrl: goal.evidenceUrl ?? raw?.evidenceUrl ?? null,
+    progress,
+  };
+}
 
 /**
  * The appraisals endpoint returns each row wrapped as
@@ -190,7 +248,7 @@ export const usePerformanceGoals = (cycleId?: string) =>
         `/performance/cycles/${cycleId}/goals`,
         authConfig(),
       );
-      return unwrapList<PerformanceGoal>(data, ["goals", "items"]);
+      return unwrapList<any>(data, ["goals", "items"]).map(toUiGoal);
     },
     enabled: Boolean(cycleId),
   });
