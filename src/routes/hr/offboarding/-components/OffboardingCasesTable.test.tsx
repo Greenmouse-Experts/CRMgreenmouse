@@ -12,6 +12,9 @@ import type { OffboardingCase } from "./types";
 
 const acceptMutateAsync = vi.fn().mockResolvedValue({});
 const cancelMutateAsync = vi.fn().mockResolvedValue({});
+const saveSettlementMutateAsync = vi.fn().mockResolvedValue({});
+const submitSettlementMutateAsync = vi.fn().mockResolvedValue({});
+const approveSettlementMutateAsync = vi.fn().mockResolvedValue({});
 
 vi.mock("@/api/offboardingApi", () => ({
   useAcceptOffboardingCase: () => ({
@@ -20,6 +23,18 @@ vi.mock("@/api/offboardingApi", () => ({
   }),
   useCancelOffboardingCase: () => ({
     mutateAsync: cancelMutateAsync,
+    isPending: false,
+  }),
+  useSaveOffboardingSettlement: () => ({
+    mutateAsync: saveSettlementMutateAsync,
+    isPending: false,
+  }),
+  useSubmitOffboardingSettlement: () => ({
+    mutateAsync: submitSettlementMutateAsync,
+    isPending: false,
+  }),
+  useApproveOffboardingSettlement: () => ({
+    mutateAsync: approveSettlementMutateAsync,
     isPending: false,
   }),
 }));
@@ -99,6 +114,13 @@ const sampleCases: OffboardingCase[] = [
     lastWorkingDay: "2026-11-30",
     currentStep: "Final settlement",
     status: "Settlement ready",
+    settlementStatus: "submitted",
+    settlement: {
+      status: "submitted",
+      earnings: [{ name: "Prorated salary", amount: 5000 }],
+      deductions: [{ name: "Advance", amount: 500 }],
+      notes: "Drafted by payroll",
+    },
     handoverTo: "Grace Hopper",
   },
   {
@@ -112,6 +134,7 @@ const sampleCases: OffboardingCase[] = [
     lastWorkingDay: "2026-10-31",
     currentStep: "Exit interview",
     status: "Completed",
+    settlementStatus: "approved",
     handoverTo: "—",
   },
   {
@@ -134,9 +157,12 @@ describe("OffboardingCasesTable", () => {
     cleanup();
     acceptMutateAsync.mockClear();
     cancelMutateAsync.mockClear();
+    saveSettlementMutateAsync.mockClear();
+    submitSettlementMutateAsync.mockClear();
+    approveSettlementMutateAsync.mockClear();
   });
 
-  it("gates row actions by case status and renders Settlement ready tab/badge", () => {
+  it("gates settlement and cancel actions by case status and renders Settlement ready tab/badge", () => {
     render(
       <OffboardingCasesTable
         cases={sampleCases}
@@ -145,33 +171,54 @@ describe("OffboardingCasesTable", () => {
       />,
     );
 
-    // Settlement ready badge is rendered properly (not falling back to Clearance in progress)
+    // Settlement ready badge is rendered properly
     expect(
       screen.getAllByText("Settlement ready").length,
     ).toBeGreaterThanOrEqual(2);
 
-    // Notice period: View, Accept Notice, and Cancel Offboarding are all available
+    // Notice period: View, Prepare/Submit Settlement, and Cancel are available
     expect(screen.getByTestId("action-case-notice-select_active")).toBeTruthy();
     expect(screen.getByTestId("action-case-notice-accept_case")).toBeTruthy();
+    expect(
+      screen.getByTestId("action-case-notice-prepare_settlement"),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("action-case-notice-submit_settlement"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId("action-case-notice-approve_settlement"),
+    ).toBeNull();
     expect(screen.getByTestId("action-case-notice-cancel_case")).toBeTruthy();
 
-    // Settlement ready: Accept Notice is disabled, Cancel Offboarding is available
+    // Settlement ready (submitted): Prepare & Approve available, Submit hidden
     expect(
-      screen.queryByTestId("action-case-settlement-accept_case"),
+      screen.getByTestId("action-case-settlement-prepare_settlement"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId("action-case-settlement-submit_settlement"),
     ).toBeNull();
+    expect(
+      screen.getByTestId("action-case-settlement-approve_settlement"),
+    ).toBeTruthy();
     expect(
       screen.getByTestId("action-case-settlement-cancel_case"),
     ).toBeTruthy();
 
-    // Completed & Cancelled: neither Accept Notice nor Cancel Offboarding is available
+    // Completed & Cancelled: Settlement & Cancel actions are disabled
     expect(
-      screen.queryByTestId("action-case-completed-accept_case"),
+      screen.queryByTestId("action-case-completed-prepare_settlement"),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId("action-case-completed-submit_settlement"),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId("action-case-completed-approve_settlement"),
     ).toBeNull();
     expect(
       screen.queryByTestId("action-case-completed-cancel_case"),
     ).toBeNull();
     expect(
-      screen.queryByTestId("action-case-cancelled-accept_case"),
+      screen.queryByTestId("action-case-cancelled-prepare_settlement"),
     ).toBeNull();
     expect(
       screen.queryByTestId("action-case-cancelled-cancel_case"),
@@ -214,6 +261,82 @@ describe("OffboardingCasesTable", () => {
     );
   });
 
+  it("saves and submits settlement from the settlement modal and approves with notes", async () => {
+    render(
+      <OffboardingCasesTable
+        cases={sampleCases}
+        activeCaseId="case-notice"
+        onSelectCase={vi.fn()}
+      />,
+    );
+
+    // 1. Prepare & save+submit settlement on notice case
+    fireEvent.click(
+      screen.getByTestId("action-case-notice-prepare_settlement"),
+    );
+
+    const settlementModal = screen.getByTestId("mock-modal");
+    fireEvent.change(
+      within(settlementModal).getByPlaceholderText(
+        "e.g. Prorated salary, Leave encashment",
+      ),
+      { target: { value: "Leave encashment" } },
+    );
+    fireEvent.change(
+      within(settlementModal).getByLabelText("Earning amount 1"),
+      {
+        target: { value: "1200" },
+      },
+    );
+    fireEvent.change(
+      within(settlementModal).getByLabelText("Settlement Notes (optional)"),
+      { target: { value: "Cleared by finance" } },
+    );
+
+    fireEvent.click(
+      within(settlementModal).getByRole("button", { name: "Save & Submit" }),
+    );
+
+    await vi.waitFor(() =>
+      expect(saveSettlementMutateAsync).toHaveBeenCalledWith({
+        caseId: "case-notice",
+        earnings: [{ name: "Leave encashment", amount: 1200 }],
+        deductions: [],
+        notes: "Cleared by finance",
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(submitSettlementMutateAsync).toHaveBeenCalledWith("case-notice"),
+    );
+
+    // 2. Direct Submit Settlement row action
+    submitSettlementMutateAsync.mockClear();
+    fireEvent.click(screen.getByTestId("action-case-notice-submit_settlement"));
+    await vi.waitFor(() =>
+      expect(submitSettlementMutateAsync).toHaveBeenCalledWith("case-notice"),
+    );
+
+    // 3. Approve Settlement with notes
+    fireEvent.click(
+      screen.getByTestId("action-case-settlement-approve_settlement"),
+    );
+    const actionModal = screen.getByTestId("mock-modal");
+    fireEvent.change(
+      within(actionModal).getByLabelText("Approval Note (optional)"),
+      { target: { value: "Approved for payout" } },
+    );
+    fireEvent.click(
+      within(actionModal).getByRole("button", { name: "Approve Settlement" }),
+    );
+
+    await vi.waitFor(() =>
+      expect(approveSettlementMutateAsync).toHaveBeenCalledWith({
+        caseId: "case-settlement",
+        notes: "Approved for payout",
+      }),
+    );
+  });
+
   it("requires a cancellation reason and sends it to cancel endpoint", async () => {
     render(
       <OffboardingCasesTable
@@ -226,7 +349,6 @@ describe("OffboardingCasesTable", () => {
     fireEvent.click(screen.getByTestId("action-case-notice-cancel_case"));
 
     const modal = screen.getByTestId("mock-modal");
-    // Submitting without a reason shows validation error and does not call API
     fireEvent.click(
       within(modal).getByRole("button", { name: "Cancel Offboarding" }),
     );

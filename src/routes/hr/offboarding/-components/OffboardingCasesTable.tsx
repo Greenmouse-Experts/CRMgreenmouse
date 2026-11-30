@@ -4,11 +4,14 @@ import type { Actions } from "@/components/tables/pop-up";
 import type { OffboardingCase, OffboardingStatus } from "./types";
 import {
   useAcceptOffboardingCase,
+  useApproveOffboardingSettlement,
   useCancelOffboardingCase,
+  useSubmitOffboardingSettlement,
 } from "@/api/offboardingApi";
 import OffboardingCaseActionModal, {
   type OffboardingCaseActionType,
 } from "./OffboardingCaseActionModal";
+import SettlementModal from "./SettlementModal";
 import { extract_message } from "@/helpers/errors";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
@@ -49,9 +52,14 @@ export default function OffboardingCasesTable({
     type: OffboardingCaseActionType;
     target: OffboardingCase;
   } | null>(null);
+  const [settlementCase, setSettlementCase] = useState<OffboardingCase | null>(
+    null,
+  );
 
   const acceptCase = useAcceptOffboardingCase();
   const cancelCase = useCancelOffboardingCase();
+  const submitSettlement = useSubmitOffboardingSettlement();
+  const approveSettlement = useApproveOffboardingSettlement();
 
   const filteredCases = cases.filter((c) => {
     if (selectedTab !== "All" && c.status !== selectedTab) return false;
@@ -182,7 +190,16 @@ export default function OffboardingCasesTable({
     {
       key: "status",
       label: "Status",
-      render: (status: OffboardingStatus) => getStatusBadge(status),
+      render: (status: OffboardingStatus, row: OffboardingCase) => (
+        <div className="flex flex-col items-start gap-1">
+          {getStatusBadge(status)}
+          {row.settlementStatus && (
+            <span className="text-xs text-base-content/70 capitalize">
+              Settlement: {row.settlementStatus}
+            </span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -201,6 +218,12 @@ export default function OffboardingCasesTable({
           ...(noteOrReason ? { notes: noteOrReason } : {}),
         });
         toast.success(`Accepted offboarding notice for ${target.employee}`);
+      } else if (type === "approve_settlement") {
+        await approveSettlement.mutateAsync({
+          caseId: target.id,
+          ...(noteOrReason ? { notes: noteOrReason } : {}),
+        });
+        toast.success(`Final settlement approved for ${target.employee}`);
       } else {
         await cancelCase.mutateAsync({
           id: target.id,
@@ -232,6 +255,66 @@ export default function OffboardingCasesTable({
           return;
         }
         setPendingAction({ type: "accept", target: item });
+      },
+    },
+    {
+      key: "prepare_settlement",
+      label: "Prepare Settlement",
+      disabled: (item) =>
+        !item.id ||
+        item.status === "Completed" ||
+        item.status === "Cancelled" ||
+        item.settlementStatus === "approved",
+      render: (item) =>
+        item.settlement || item.settlementStatus
+          ? "Edit Settlement"
+          : "Prepare Settlement",
+      action: (item) => {
+        if (!item.id) {
+          toast.error("Cannot prepare settlement: case ID is missing");
+          return;
+        }
+        setSettlementCase(item);
+      },
+    },
+    {
+      key: "submit_settlement",
+      label: "Submit Settlement",
+      disabled: (item) =>
+        !item.id ||
+        item.status === "Completed" ||
+        item.status === "Cancelled" ||
+        item.settlementStatus === "submitted" ||
+        item.settlementStatus === "approved",
+      action: async (item) => {
+        if (!item.id) {
+          toast.error("Cannot submit settlement: case ID is missing");
+          return;
+        }
+        try {
+          await submitSettlement.mutateAsync(item.id);
+          toast.success(`Final settlement submitted for ${item.employee}`);
+        } catch (error) {
+          toast.error(extract_message(error));
+        }
+      },
+    },
+    {
+      key: "approve_settlement",
+      label: "Approve Settlement",
+      disabled: (item) =>
+        !item.id ||
+        item.status === "Completed" ||
+        item.status === "Cancelled" ||
+        item.settlementStatus === "approved" ||
+        (item.settlementStatus !== "submitted" &&
+          item.status !== "Settlement ready"),
+      action: (item) => {
+        if (!item.id) {
+          toast.error("Cannot approve settlement: case ID is missing");
+          return;
+        }
+        setPendingAction({ type: "approve_settlement", target: item });
       },
     },
     {
@@ -318,7 +401,17 @@ export default function OffboardingCasesTable({
         action={pendingAction?.type ?? null}
         targetCase={pendingAction?.target ?? null}
         onConfirm={handleConfirmAction}
-        isPending={acceptCase.isPending || cancelCase.isPending}
+        isPending={
+          acceptCase.isPending ||
+          cancelCase.isPending ||
+          approveSettlement.isPending
+        }
+      />
+
+      <SettlementModal
+        isOpen={Boolean(settlementCase)}
+        onClose={() => setSettlementCase(null)}
+        targetCase={settlementCase}
       />
     </div>
   );

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
 import type { OffboardingCase } from "./types";
-import { Ban, CheckCircle2 } from "lucide-react";
+import { Ban, CheckCircle2, FileCheck2 } from "lucide-react";
 
-export type OffboardingCaseActionType = "accept" | "cancel";
+export type OffboardingCaseActionType =
+  | "accept"
+  | "cancel"
+  | "approve_settlement";
 
 interface OffboardingCaseActionModalProps {
   isOpen: boolean;
@@ -35,6 +38,17 @@ const ACTION_CONFIG: Record<
     fieldLabel: "Acceptance Note (optional)",
     placeholder:
       "e.g. Resignation acknowledged; 30-day notice period confirmed.",
+    required: false,
+  },
+  approve_settlement: {
+    title: "Approve Final Settlement",
+    description:
+      "Approve the submitted final settlement earnings and deductions for payout.",
+    confirmLabel: "Approve Settlement",
+    buttonClass: "bg-primary text-white hover:bg-primary/90 border-0",
+    fieldLabel: "Approval Note (optional)",
+    placeholder:
+      "e.g. Final payroll reconciliation verified and approved for payout.",
     required: false,
   },
   cancel: {
@@ -75,6 +89,17 @@ export default function OffboardingCaseActionModal({
 
   const cfg = ACTION_CONFIG[action];
 
+  const renderIcon = () => {
+    switch (action) {
+      case "accept":
+        return <CheckCircle2 className="size-4 text-primary" />;
+      case "approve_settlement":
+        return <FileCheck2 className="size-4 text-primary" />;
+      case "cancel":
+        return <Ban className="size-4 text-error" />;
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = textValue.trim();
@@ -91,11 +116,7 @@ export default function OffboardingCaseActionModal({
       ref={modalRef}
       title={
         <div className="flex items-center gap-2">
-          {action === "accept" ? (
-            <CheckCircle2 className="size-4 text-primary" />
-          ) : (
-            <Ban className="size-4 text-error" />
-          )}
+          {renderIcon()}
           <span>{cfg.title}</span>
         </div>
       }

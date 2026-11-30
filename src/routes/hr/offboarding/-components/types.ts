@@ -51,6 +51,19 @@ export type OffboardingStatus =
   | "Completed"
   | "Cancelled";
 
+export interface OffboardingSettlementLine {
+  name: string;
+  amount: number;
+}
+
+export interface OffboardingSettlement {
+  status?: string;
+  earnings: OffboardingSettlementLine[];
+  deductions: OffboardingSettlementLine[];
+  notes?: string;
+  totalAmount?: number;
+}
+
 export interface OffboardingCase {
   id: string;
   employee: string;
@@ -67,6 +80,7 @@ export interface OffboardingCase {
   notes?: string;
   stage?: string;
   settlementStatus?: string;
+  settlement?: OffboardingSettlement;
   tasks?: ClearanceItem[];
 }
 

@@ -6,6 +6,7 @@ import type {
   ClearanceItem,
   ClearanceStatus,
   OffboardingCase,
+  OffboardingSettlement,
   OffboardingStatus,
   OffboardingStep,
   SeparationType,
@@ -384,6 +385,31 @@ export const mapBackendOffboardingCase = (raw: any): OffboardingCase => {
       raw?.settlementStatus ??
       c?.settlementStatus ??
       undefined,
+    settlement: (() => {
+      const s =
+        raw?.settlement && typeof raw.settlement === "object"
+          ? raw.settlement
+          : c?.settlement && typeof c.settlement === "object"
+            ? c.settlement
+            : null;
+      if (!s) return undefined;
+      const mapLines = (list: unknown) =>
+        Array.isArray(list)
+          ? list.map((item: any) => ({
+              name: String(item?.name ?? ""),
+              amount: Number(item?.amount ?? 0) || 0,
+            }))
+          : [];
+      const mapped: OffboardingSettlement = {
+        status: s.status ?? undefined,
+        earnings: mapLines(s.earnings),
+        deductions: mapLines(s.deductions),
+        notes: typeof s.notes === "string" ? s.notes : undefined,
+        totalAmount:
+          typeof s.totalAmount === "number" ? s.totalAmount : undefined,
+      };
+      return mapped;
+    })(),
     tasks: rawTasks.map((t: any) => mapBackendOffboardingTask(t, caseId)),
   };
 };
