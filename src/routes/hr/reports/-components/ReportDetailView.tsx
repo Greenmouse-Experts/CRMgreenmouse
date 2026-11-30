@@ -44,6 +44,41 @@ const DEPARTMENTS = [
   "HR",
 ];
 
+const formatInsightText = (insight: unknown): string => {
+  if (typeof insight === "string") return insight;
+  if (insight && typeof insight === "object") {
+    const obj = insight as Record<string, unknown>;
+    const text =
+      obj.message ??
+      obj.text ??
+      obj.description ??
+      obj.title ??
+      obj.summary ??
+      obj.label;
+    if (typeof text === "string" && text.trim()) return text;
+    try {
+      return JSON.stringify(insight);
+    } catch {
+      return "";
+    }
+  }
+  return insight == null ? "" : String(insight);
+};
+
+const formatCellValue = (val: unknown): string | number => {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "string" || typeof val === "number") return val;
+  if (typeof val === "boolean") return val ? "Yes" : "No";
+  if (typeof val === "object") {
+    try {
+      return JSON.stringify(val);
+    } catch {
+      return "";
+    }
+  }
+  return String(val);
+};
+
 export default function ReportDetailView({
   report,
   allReports,
@@ -64,7 +99,9 @@ export default function ReportDetailView({
   };
 
   const kpis = report.kpis ?? [];
-  const insights = report.insights ?? [];
+  const insights = (report.insights ?? [])
+    .map(formatInsightText)
+    .filter((line) => line.length > 0);
   const cols = report.cols ?? [];
   const rows = report.rows ?? [];
   const chart = report.chart;
@@ -82,10 +119,13 @@ export default function ReportDetailView({
     key: col,
     label: col,
     render: (val: any) => {
+      const displayVal = formatCellValue(val);
       if (idx === 0) {
-        return <span className="font-semibold text-base-content">{val}</span>;
+        return (
+          <span className="font-semibold text-base-content">{displayVal}</span>
+        );
       }
-      return <span className=" text-base-content/80">{val}</span>;
+      return <span className=" text-base-content/80">{displayVal}</span>;
     },
   }));
 

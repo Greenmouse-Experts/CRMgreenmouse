@@ -17,12 +17,14 @@ export interface ReportQueryParams {
   cycleId?: string;
 }
 
+export type ReportInsight = string | { type?: string; message: string };
+
 export interface HeadcountTurnoverResponse {
   kpis: ReportItem["kpis"];
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface AttendanceSummaryResponse {
@@ -30,7 +32,7 @@ export interface AttendanceSummaryResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface LeaveUtilizationResponse {
@@ -38,7 +40,7 @@ export interface LeaveUtilizationResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface PayrollSummaryResponse {
@@ -46,7 +48,7 @@ export interface PayrollSummaryResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface RecruitmentFunnelResponse {
@@ -54,7 +56,7 @@ export interface RecruitmentFunnelResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface PerformanceDistributionResponse {
@@ -62,7 +64,7 @@ export interface PerformanceDistributionResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface TrainingCompletionResponse {
@@ -70,7 +72,7 @@ export interface TrainingCompletionResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface DiversityOverviewResponse {
@@ -78,7 +80,7 @@ export interface DiversityOverviewResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface ContractExpirationsResponse {
@@ -86,7 +88,7 @@ export interface ContractExpirationsResponse {
   chart: ReportChart;
   cols: string[];
   rows: (string | number)[][];
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -117,7 +119,7 @@ export interface RevenueReportResponse {
     revenue: number;
     invoices: number;
   }>;
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export interface ExpensesReportResponse {
@@ -146,7 +148,7 @@ export interface ExpensesReportResponse {
     amount: number;
     records: number;
   }>;
-  insights: string[];
+  insights: ReportInsight[];
 }
 
 export type RevenueReport = RevenueReportResponse;

@@ -1,9 +1,4 @@
-import type {
-  ChartType,
-  ReportChart,
-  ReportItem,
-  ReportKpi,
-} from "./types";
+import type { ChartType, ReportChart, ReportItem, ReportKpi } from "./types";
 
 type Dict = Record<string, any>;
 
@@ -64,12 +59,10 @@ const buildChart = (
     preferredX && keys.includes(preferredX)
       ? preferredX
       : (keys.find((key) => typeof sample[key] === "string") ?? keys[0]);
-  const ordinalKeys = /^(dayOfWeek|index|order|id|staffId)$/i;
+  const ordinalKeys = /^(dayOfWeek|index|order|id|staffId|departmentId)$/i;
   const valueKeys = keys.filter(
     (key) =>
-      key !== xKey &&
-      typeof sample[key] === "number" &&
-      !ordinalKeys.test(key),
+      key !== xKey && typeof sample[key] === "number" && !ordinalKeys.test(key),
   );
   if (!valueKeys.length) return undefined;
   const type: ChartType = "bar";
@@ -105,14 +98,38 @@ const pickArray = (source: Dict, keys: string[]): Dict[] | undefined => {
 };
 
 /**
+ * Extract human-readable strings from `api.insights`, supporting both plain
+ * strings and structured objects like `{ type, message }`.
+ */
+export const normalizeInsights = (
+  raw: unknown,
+  fallback: string[],
+): string[] => {
+  if (!Array.isArray(raw)) return fallback;
+  return raw
+    .map((item) => {
+      if (typeof item === "string") return item.trim();
+      if (isObj(item)) {
+        const text =
+          item.message ??
+          item.text ??
+          item.description ??
+          item.title ??
+          item.summary ??
+          item.label;
+        if (typeof text === "string") return text.trim();
+      }
+      return "";
+    })
+    .filter((line) => line.length > 0);
+};
+
+/**
  * Normalize a raw reports API response into the flat `ReportItem` shape the
  * detail view renders. Falls back to the mock report for any section the API
  * does not provide, so the UI never crashes on `.map` of a missing array.
  */
-export function normalizeReport(
-  mock: ReportItem,
-  api: unknown,
-): ReportItem {
+export function normalizeReport(mock: ReportItem, api: unknown): ReportItem {
   if (!isObj(api)) return mock;
 
   // Already in the expected shape — trust it, but backfill missing sections.
@@ -128,9 +145,7 @@ export function normalizeReport(
       chart: api.chart as ReportChart,
       cols: api.cols as string[],
       rows: api.rows as (string | number)[][],
-      insights: Array.isArray(api.insights)
-        ? (api.insights as string[])
-        : mock.insights,
+      insights: normalizeInsights(api.insights, mock.insights),
     };
   }
 
@@ -155,11 +170,14 @@ export function normalizeReport(
   ]);
   const chart =
     (isObj(api.chart) ? (api.chart as ReportChart) : undefined) ??
-    (chartSource ? buildChart("Breakdown", chartSource) : undefined);
+    (chartSource
+      ? buildChart(mock.chart?.title || "Breakdown", chartSource)
+      : undefined);
 
   // Table from the first known tabular array.
   const tableSource = pickArray(api, [
     "employees",
+    "departments",
     "rows",
     "items",
     "records",
@@ -181,7 +199,7 @@ export function normalizeReport(
     (tableSource
       ? buildTable(tableSource, {
           // Drop identifiers that are not meaningful to end users.
-          drop: ["staffId", "id", "employeeId", "tenantId"],
+          drop: ["staffId", "id", "employeeId", "tenantId", "departmentId"],
           rename: {
             employee: "Employee",
             department: "Department",
@@ -203,8 +221,6 @@ export function normalizeReport(
     chart: chart ?? mock.chart,
     cols: table?.cols ?? mock.cols,
     rows: table?.rows ?? mock.rows,
-    insights: Array.isArray(api.insights)
-      ? (api.insights as string[])
-      : mock.insights,
+    insights: normalizeInsights(api.insights, mock.insights),
   };
 }
