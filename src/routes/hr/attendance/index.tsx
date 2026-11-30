@@ -6,29 +6,46 @@ import AttendanceStats from "./-components/AttendanceStats";
 import TodayAttendanceLog from "./-components/TodayAttendanceLog";
 import CorrectionRequests from "./-components/CorrectionRequests";
 import RequestCorrectionModal from "./-components/RequestCorrectionModal";
+import EditAttendanceModal from "./-components/EditAttendanceModal";
+import ClockActionModal from "./-components/ClockActionModal";
+import ShiftsSection from "./-components/ShiftsSection";
+import ShiftModal from "./-components/ShiftModal";
+import AssignShiftModal from "./-components/AssignShiftModal";
 import { correctionLabel } from "./-components/attendanceData";
 import type {
   AttendanceRecord,
   AttendanceStatus,
   CorrectionRequest,
   CorrectionStatus,
+  StaffSelectOption,
 } from "./-components/types";
 import {
+  useAssignShift,
   useAttendanceDashboard,
   useAttendanceRecords,
   useClockIn,
   useClockOut,
+  useCorrectAttendanceRecord,
   useCorrectionRequests,
   useCreateCorrection,
+  useCreateShift,
   useDecideCorrection,
+  useDeleteShift,
+  useMyAttendanceOverview,
+  useShifts,
+  useUpdateShift,
   type AttendanceRecordApi,
   type CorrectionApi,
   type CreateCorrectionPayload,
+  type Shift,
+  type ShiftPayload,
 } from "@/api/attendanceApi";
 import { useStaffs } from "@/api/tenantApi";
+import { useEmployees } from "@/api/employeesApi";
+import { employeeDisplayName } from "@/routes/hr/onboarding/-components/mappers";
 import { useAuth } from "@/store/authStore";
 import { extract_message } from "@/helpers/errors";
-import { Clock, LogIn, LogOut } from "lucide-react";
+import { Clock, LogIn, LogOut, Users } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/hr/attendance/")({
@@ -81,6 +98,16 @@ const staffName = (raw: {
   raw.staffName ||
   UNKNOWN;
 
+const departmentLabel = (dept: unknown): string | undefined => {
+  if (!dept) return undefined;
+  if (typeof dept === "string") return dept;
+  if (typeof dept === "object" && dept !== null && "name" in dept) {
+    const name = (dept as { name?: unknown }).name;
+    return typeof name === "string" ? name : undefined;
+  }
+  return undefined;
+};
+
 const toUiCorrection = (
   raw: CorrectionApi,
   staffNameMap?: Map<string, string>,
@@ -120,35 +147,91 @@ function RouteComponent() {
   const dashboardQuery = useAttendanceDashboard();
   const recordsQuery = useAttendanceRecords();
   const correctionsQuery = useCorrectionRequests();
+  const shiftsQuery = useShifts();
+  const myOverviewQuery = useMyAttendanceOverview({
+    enabled: Boolean(currentUserId),
+  });
   const staffQuery = useStaffs();
+  const employeesQuery = useEmployees();
 
   const clockInMutation = useClockIn();
   const clockOutMutation = useClockOut();
+  const correctRecordMutation = useCorrectAttendanceRecord();
   const createCorrectionMutation = useCreateCorrection();
   const decideCorrectionMutation = useDecideCorrection();
+  const createShiftMutation = useCreateShift();
+  const updateShiftMutation = useUpdateShift();
+  const deleteShiftMutation = useDeleteShift();
+  const assignShiftMutation = useAssignShift();
 
   const [isCorrectionOpen, setIsCorrectionOpen] = useState(false);
+  const [isClockModalOpen, setIsClockModalOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(
+    null,
+  );
+  const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState<Shift | null>(null);
+  const [assigningShift, setAssigningShift] = useState<Shift | null>(null);
 
-  const staffNameMap = useMemo(() => {
-    const map = new Map<string, string>();
+  const { staffNameMap, staffOptions } = useMemo(() => {
+    const nameMap = new Map<string, string>();
+    const optionsMap = new Map<string, StaffSelectOption>();
+
     for (const member of staffQuery.data ?? []) {
       const fullName =
         `${member.firstName ?? ""} ${member.lastName ?? ""}`.trim() ||
         member.email;
       if (member.id && fullName) {
-        map.set(member.id, fullName);
+        nameMap.set(member.id, fullName);
+        optionsMap.set(member.id, {
+          id: member.id,
+          name: fullName,
+          email: member.email,
+        });
       }
     }
+
+    for (const emp of employeesQuery.data ?? []) {
+      const displayName = employeeDisplayName(emp);
+      const dept = emp.departmentName ?? departmentLabel(emp.department);
+      if (emp.id && displayName && !nameMap.has(emp.id)) {
+        nameMap.set(emp.id, displayName);
+      }
+      if (emp.staffId && displayName) {
+        nameMap.set(emp.staffId, displayName);
+        const existing = optionsMap.get(emp.staffId);
+        optionsMap.set(emp.staffId, {
+          id: emp.staffId,
+          name: existing?.name || displayName,
+          email: existing?.email || emp.email,
+          department: dept ?? existing?.department,
+        });
+      }
+    }
+
     if (auth?.user?.id) {
       const selfName =
         `${auth.user.firstName ?? ""} ${auth.user.lastName ?? ""}`.trim() ||
         auth.user.email;
-      if (selfName && !map.has(auth.user.id)) {
-        map.set(auth.user.id, selfName);
+      if (selfName) {
+        if (!nameMap.has(auth.user.id)) {
+          nameMap.set(auth.user.id, selfName);
+        }
+        if (!optionsMap.has(auth.user.id)) {
+          optionsMap.set(auth.user.id, {
+            id: auth.user.id,
+            name: selfName,
+            email: auth.user.email,
+          });
+        }
       }
     }
-    return map;
-  }, [staffQuery.data, auth?.user]);
+
+    return {
+      staffNameMap: nameMap,
+      staffOptions: Array.from(optionsMap.values()),
+    };
+  }, [staffQuery.data, employeesQuery.data, auth?.user]);
 
   const logs = useMemo<AttendanceRecord[]>(() => {
     return (recordsQuery.data ?? []).map((raw: AttendanceRecordApi) => {
@@ -166,34 +249,57 @@ function RouteComponent() {
             ? "Clocked In"
             : "Absent");
 
+      const shiftName =
+        typeof raw.shift === "string" ? raw.shift : raw.shift?.name;
+
       return {
         id: raw.id,
         staffId: raw.staffId ?? "",
         name: resolvedName,
-        date: formatDate(raw.date),
-        rawDate: raw.date,
+        date: formatDate(raw.date ?? raw.clockInAt),
+        rawDate: raw.date ?? raw.clockInAt,
+        rawClockInAt: raw.clockInAt ?? null,
+        rawClockOutAt: raw.clockOutAt ?? null,
         clockInAt: formatTime(raw.clockInAt),
         clockOutAt: formatTime(raw.clockOutAt),
+        shiftName,
         status: derivedStatus,
       };
     });
   }, [recordsQuery.data, staffNameMap]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const hasOpenShiftToday = useMemo(
-    () =>
-      Boolean(
-        currentUserId &&
-        (recordsQuery.data ?? []).some(
-          (r) =>
-            r.staffId === currentUserId &&
-            r.date === todayIso &&
-            Boolean(r.clockInAt) &&
-            !r.clockOutAt,
-        ),
-      ),
-    [recordsQuery.data, currentUserId, todayIso],
-  );
+  const todayDates = useMemo(() => {
+    const now = new Date();
+    const utcToday = now.toISOString().slice(0, 10);
+    const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    return new Set([utcToday, localToday]);
+  }, []);
+
+  const hasOpenShiftToday = useMemo(() => {
+    const overview = myOverviewQuery.data;
+    if (overview && typeof overview === "object") {
+      if (typeof overview.isClockedIn === "boolean")
+        return overview.isClockedIn;
+      if (typeof overview.clockedIn === "boolean") return overview.clockedIn;
+      const openRecord =
+        overview.openRecord ?? overview.currentRecord ?? overview.activeRecord;
+      if (openRecord && typeof openRecord === "object") {
+        return Boolean(openRecord.clockInAt) && !openRecord.clockOutAt;
+      }
+    }
+    return Boolean(
+      currentUserId &&
+      (recordsQuery.data ?? []).some((r) => {
+        if (r.staffId !== currentUserId) return false;
+        const recordDate = String(r.date ?? r.clockInAt ?? "").slice(0, 10);
+        return (
+          (!r.date || todayDates.has(recordDate)) &&
+          Boolean(r.clockInAt) &&
+          !r.clockOutAt
+        );
+      }),
+    );
+  }, [myOverviewQuery.data, recordsQuery.data, currentUserId, todayDates]);
 
   const corrections = useMemo(
     () =>
@@ -203,6 +309,8 @@ function RouteComponent() {
     [correctionsQuery.data, staffNameMap],
   );
 
+  const shifts = shiftsQuery.data ?? [];
+
   const todayFormatted = `Today · ${new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -210,27 +318,53 @@ function RouteComponent() {
     year: "numeric",
   }).format(new Date())}`;
 
-  const handleClockIn = async () => {
-    if (!currentUserId) {
-      toast.error("Unable to identify the logged-in user.");
+  const handleClockIn = async (staffId = currentUserId) => {
+    if (!staffId) {
+      toast.error("Unable to identify the staff member.");
       return;
     }
     try {
-      await clockInMutation.mutateAsync(currentUserId);
-      toast.success("Clocked in successfully");
+      await clockInMutation.mutateAsync(staffId);
+      const label = staffNameMap.get(staffId);
+      toast.success(
+        staffId === currentUserId || !label
+          ? "Clocked in successfully"
+          : `Clocked in ${label}`,
+      );
+      setIsClockModalOpen(false);
     } catch (error) {
       toast.error(extract_message(error as any));
     }
   };
 
-  const handleClockOut = async () => {
-    if (!currentUserId) {
-      toast.error("Unable to identify the logged-in user.");
+  const handleClockOut = async (staffId = currentUserId) => {
+    if (!staffId) {
+      toast.error("Unable to identify the staff member.");
       return;
     }
     try {
-      await clockOutMutation.mutateAsync(currentUserId);
-      toast.success("Clocked out successfully");
+      await clockOutMutation.mutateAsync(staffId);
+      const label = staffNameMap.get(staffId);
+      toast.success(
+        staffId === currentUserId || !label
+          ? "Clocked out successfully"
+          : `Clocked out ${label}`,
+      );
+      setIsClockModalOpen(false);
+    } catch (error) {
+      toast.error(extract_message(error as any));
+    }
+  };
+
+  const handleSaveRecordEdit = async (payload: {
+    id: string;
+    clockInAt: string;
+    clockOutAt: string;
+  }) => {
+    try {
+      await correctRecordMutation.mutateAsync(payload);
+      toast.success("Attendance record updated");
+      setEditingRecord(null);
     } catch (error) {
       toast.error(extract_message(error as any));
     }
@@ -261,10 +395,49 @@ function RouteComponent() {
     }
   };
 
+  const handleSaveShift = async (payload: ShiftPayload, shiftId?: string) => {
+    try {
+      if (shiftId) {
+        await updateShiftMutation.mutateAsync({ id: shiftId, ...payload });
+        toast.success("Shift updated successfully");
+      } else {
+        await createShiftMutation.mutateAsync(payload);
+        toast.success("Shift created successfully");
+      }
+      setIsShiftModalOpen(false);
+      setEditingShift(null);
+    } catch (error) {
+      toast.error(extract_message(error as any));
+    }
+  };
+
+  const handleDeleteShift = async (shiftId: string) => {
+    try {
+      await deleteShiftMutation.mutateAsync(shiftId);
+      toast.success("Shift deleted");
+    } catch (error) {
+      toast.error(extract_message(error as any));
+    }
+  };
+
+  const handleAssignShift = async (payload: {
+    id: string;
+    staffId: string;
+  }) => {
+    try {
+      await assignShiftMutation.mutateAsync(payload);
+      const assigneeName = staffNameMap.get(payload.staffId) ?? "staff member";
+      toast.success(`Shift assigned to ${assigneeName}`);
+      setAssigningShift(null);
+    } catch (error) {
+      toast.error(extract_message(error as any));
+    }
+  };
+
   return (
     <div className="space-y-6 pb-12">
       <PageHeader title="Attendance & Time" description={todayFormatted}>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setIsCorrectionOpen(true)}
@@ -273,10 +446,20 @@ function RouteComponent() {
             <Clock className="size-4" />
             <span>Request correction</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsClockModalOpen(true)}
+            className="btn btn-sm btn-outline border-primary/35 text-primary hover:bg-primary hover:text-white hover:border-primary rounded-xl px-4 font-medium gap-1.5"
+          >
+            <Users className="size-4" />
+            <span>Staff clock in/out</span>
+          </button>
+
           {hasOpenShiftToday ? (
             <button
               type="button"
-              onClick={handleClockOut}
+              onClick={() => handleClockOut(currentUserId)}
               disabled={clockOutMutation.isPending}
               className="btn btn-sm btn-outline border-error/40 text-error hover:bg-error/10 rounded-xl px-4 font-medium gap-1.5"
             >
@@ -288,7 +471,7 @@ function RouteComponent() {
           ) : (
             <button
               type="button"
-              onClick={handleClockIn}
+              onClick={() => handleClockIn(currentUserId)}
               disabled={clockInMutation.isPending || !currentUserId}
               className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-4 font-medium gap-1.5 shadow-sm shadow-primary/20"
             >
@@ -317,7 +500,11 @@ function RouteComponent() {
               description: "Clock in to start tracking attendance.",
             }}
           >
-            <TodayAttendanceLog logs={logs} />
+            <TodayAttendanceLog
+              logs={logs}
+              onClockOut={(staffId) => handleClockOut(staffId)}
+              onEditRecord={(record) => setEditingRecord(record)}
+            />
           </PageLoader>
         </div>
         <div className="lg:col-span-4">
@@ -337,10 +524,63 @@ function RouteComponent() {
         </div>
       </div>
 
+      <ShiftsSection
+        shifts={shifts}
+        isLoading={shiftsQuery.isLoading}
+        staffNameMap={staffNameMap}
+        onCreateShift={() => {
+          setEditingShift(null);
+          setIsShiftModalOpen(true);
+        }}
+        onEditShift={(shift) => {
+          setEditingShift(shift);
+          setIsShiftModalOpen(true);
+        }}
+        onAssignShift={(shift) => setAssigningShift(shift)}
+        onDeleteShift={handleDeleteShift}
+      />
+
+      <ClockActionModal
+        isOpen={isClockModalOpen}
+        staffOptions={staffOptions}
+        records={recordsQuery.data ?? []}
+        todayDates={todayDates}
+        defaultStaffId={currentUserId}
+        onClose={() => setIsClockModalOpen(false)}
+        onClockIn={(staffId) => handleClockIn(staffId)}
+        onClockOut={(staffId) => handleClockOut(staffId)}
+      />
+
       <RequestCorrectionModal
         isOpen={isCorrectionOpen}
         onClose={() => setIsCorrectionOpen(false)}
         onSubmitCorrection={handleCreateCorrection}
+      />
+
+      <EditAttendanceModal
+        record={editingRecord}
+        onClose={() => setEditingRecord(null)}
+        onSave={handleSaveRecordEdit}
+      />
+
+      <ShiftModal
+        isOpen={isShiftModalOpen}
+        shift={editingShift}
+        onClose={() => {
+          setIsShiftModalOpen(false);
+          setEditingShift(null);
+        }}
+        onSave={handleSaveShift}
+      />
+
+      <AssignShiftModal
+        isOpen={Boolean(assigningShift)}
+        shift={assigningShift}
+        shifts={shifts}
+        staffOptions={staffOptions}
+        staffNameMap={staffNameMap}
+        onClose={() => setAssigningShift(null)}
+        onAssign={handleAssignShift}
       />
     </div>
   );

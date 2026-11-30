@@ -22,7 +22,8 @@ interface EditAttendanceForm {
 
 const toTimeInput = (isoOrTime?: string | null, fallback = "09:00") => {
   if (!isoOrTime) return fallback;
-  if (!isoOrTime.includes("T")) return isoOrTime.slice(0, 5);
+  if (/^\d{2}:\d{2}/.test(isoOrTime)) return isoOrTime.slice(0, 5);
+  if (!isoOrTime.includes("T")) return fallback;
   const d = new Date(isoOrTime);
   if (Number.isNaN(d.getTime())) return fallback;
   const hh = String(d.getHours()).padStart(2, "0");
@@ -54,10 +55,15 @@ export default function EditAttendanceModal({
     if (record) {
       reset({
         date:
-          record.rawDate?.slice(0, 10) ||
-          new Date().toISOString().slice(0, 10),
-        clockInTime: toTimeInput(record.clockInAt, "09:00"),
-        clockOutTime: toTimeInput(record.clockOutAt, "17:00"),
+          record.rawDate?.slice(0, 10) || new Date().toISOString().slice(0, 10),
+        clockInTime: toTimeInput(
+          record.rawClockInAt ?? record.clockInAt,
+          "09:00",
+        ),
+        clockOutTime: toTimeInput(
+          record.rawClockOutAt ?? record.clockOutAt,
+          "17:00",
+        ),
       });
       modalRef.current?.open();
     } else {
@@ -67,8 +73,12 @@ export default function EditAttendanceModal({
 
   const onSubmit = async (values: EditAttendanceForm) => {
     if (!record) return;
-    const clockInAt = new Date(`${values.date}T${values.clockInTime}:00`).toISOString();
-    const clockOutAt = new Date(`${values.date}T${values.clockOutTime}:00`).toISOString();
+    const clockInAt = new Date(
+      `${values.date}T${values.clockInTime}:00`,
+    ).toISOString();
+    const clockOutAt = new Date(
+      `${values.date}T${values.clockOutTime}:00`,
+    ).toISOString();
     await onSave({
       id: record.id,
       clockInAt,

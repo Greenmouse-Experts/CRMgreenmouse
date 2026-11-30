@@ -11,6 +11,7 @@ export interface AttendanceRecordApi {
   staffId?: string;
   staff?: { id?: string; firstName?: string; lastName?: string; name?: string };
   staffName?: string;
+  date?: string;
   clockInAt?: string;
   clockOutAt?: string;
   status?: string;
@@ -34,6 +35,19 @@ export interface CorrectionApi {
   [key: string]: any;
 }
 
+export interface ShiftAssignment {
+  id?: string;
+  staffId?: string;
+  staff?: {
+    id?: string;
+    firstName?: string;
+    lastName?: string;
+    name?: string;
+    email?: string;
+  };
+  [key: string]: any;
+}
+
 export interface Shift {
   id: string;
   name?: string;
@@ -42,7 +56,22 @@ export interface Shift {
   workingDays?: number[];
   lateGraceMinutes?: number;
   overtimeGraceMinutes?: number;
+  clockOutReminderIntervalMinutes?: number;
+  assignments?: ShiftAssignment[];
+  staffs?: ShiftAssignment[];
+  assignedStaff?: ShiftAssignment[];
+  assignedStaffIds?: string[];
   [key: string]: any;
+}
+
+export interface ShiftPayload {
+  name: string;
+  startTime: string;
+  endTime: string;
+  workingDays: number[];
+  lateGraceMinutes?: number;
+  overtimeGraceMinutes?: number;
+  clockOutReminderIntervalMinutes?: number;
 }
 
 export interface CreateCorrectionPayload {
@@ -59,6 +88,7 @@ const unwrapList = <T>(data: any, keys: string[]): T[] => {
   if (Array.isArray(data?.data)) return data.data as T[];
   for (const key of keys) {
     if (Array.isArray(data?.[key])) return data[key] as T[];
+    if (Array.isArray(data?.data?.[key])) return data.data[key] as T[];
   }
   return [];
 };
@@ -76,6 +106,16 @@ export const useAttendanceDashboard = () =>
       const { data } = await apiClient.get<any>("/attendance/dashboard");
       return (data?.data ?? data) as AttendanceDashboard;
     },
+  });
+
+export const useMyAttendanceOverview = (options?: { enabled?: boolean }) =>
+  useQuery<Record<string, any>>({
+    queryKey: [...queryRoot, "mine", "overview"],
+    queryFn: async () => {
+      const { data } = await apiClient.get<any>("/attendance/mine/overview");
+      return (data?.data ?? data ?? {}) as Record<string, any>;
+    },
+    enabled: options?.enabled ?? true,
   });
 
 export const useAttendanceRecords = (
@@ -156,10 +196,11 @@ const useInvalidateAttendance = () => {
 export const useClockIn = () => {
   const invalidate = useInvalidateAttendance();
   return useMutation({
-    mutationFn: async (staffId: string) => {
-      const { data } = await apiClient.post<any>("/attendance/clock-in", {
-        staffId,
-      });
+    mutationFn: async (staffId?: string) => {
+      const { data } = await apiClient.post<any>(
+        "/attendance/clock-in",
+        staffId ? { staffId } : {},
+      );
       return data?.data ?? data;
     },
     onSuccess: invalidate,
@@ -169,10 +210,11 @@ export const useClockIn = () => {
 export const useClockOut = () => {
   const invalidate = useInvalidateAttendance();
   return useMutation({
-    mutationFn: async (staffId: string) => {
-      const { data } = await apiClient.post<any>("/attendance/clock-out", {
-        staffId,
-      });
+    mutationFn: async (staffId?: string) => {
+      const { data } = await apiClient.post<any>(
+        "/attendance/clock-out",
+        staffId ? { staffId } : {},
+      );
       return data?.data ?? data;
     },
     onSuccess: invalidate,
@@ -218,14 +260,7 @@ export const useDecideCorrection = () => {
 export const useCreateShift = () => {
   const invalidate = useInvalidateAttendance();
   return useMutation({
-    mutationFn: async (payload: {
-      name: string;
-      startTime: string;
-      endTime: string;
-      workingDays: number[];
-      lateGraceMinutes?: number;
-      overtimeGraceMinutes?: number;
-    }) => {
+    mutationFn: async (payload: ShiftPayload) => {
       const { data } = await apiClient.post<any>("/attendance/shifts", payload);
       return data?.data ?? data;
     },
@@ -241,11 +276,22 @@ export const useUpdateShift = () => {
       ...payload
     }: {
       id: string;
-    } & Partial<Shift>) => {
+    } & Partial<ShiftPayload>) => {
       const { data } = await apiClient.patch<any>(
         `/attendance/shifts/${id}`,
         payload,
       );
+      return data?.data ?? data;
+    },
+    onSuccess: invalidate,
+  });
+};
+
+export const useDeleteShift = () => {
+  const invalidate = useInvalidateAttendance();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data } = await apiClient.delete<any>(`/attendance/shifts/${id}`);
       return data?.data ?? data;
     },
     onSuccess: invalidate,
