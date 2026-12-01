@@ -38,7 +38,8 @@ vi.mock("@/api/simpleApi", () => ({
 
 vi.mock("sonner", () => ({
   toast: {
-    promise: (p: Promise<unknown>) => p,
+    promise: (p: Promise<unknown>) =>
+      Object.assign("toast-1", { unwrap: () => p }),
     info: vi.fn(),
     success: vi.fn(),
     error: vi.fn(),
@@ -76,6 +77,8 @@ describe("SelfServicePortal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();
+    URL.createObjectURL = vi.fn(() => "blob:mock-url");
+    URL.revokeObjectURL = vi.fn();
     vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
       if (url.includes("/employees/me")) {
         return {
@@ -160,6 +163,16 @@ describe("SelfServicePortal", () => {
               ytdNetPay: 6500000,
               ytdGross: 7800000,
             },
+          },
+        } as any;
+      }
+      if (url.includes("/payroll/my/payslips/") && url.endsWith("/pdf")) {
+        return {
+          data: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+          headers: {
+            "content-type": "application/pdf",
+            "content-disposition":
+              'attachment; filename="payslip-GREN_8993-2027-01.pdf"',
           },
         } as any;
       }
@@ -268,13 +281,35 @@ describe("SelfServicePortal", () => {
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/staff/leave" });
 
     fireEvent.click(screen.getAllByRole("button", { name: "My payslips" })[0]);
-    expect(
-      await screen.findByText("da7edab0-f6be-448b-82bd-b32f0660a35a"),
-    ).toBeTruthy();
+    const payslipIdCell = await screen.findByText(
+      "da7edab0-f6be-448b-82bd-b32f0660a35a",
+    );
+    expect(payslipIdCell).toBeTruthy();
     expect(screen.getByText("Jan 2027")).toBeTruthy();
     expect(screen.getByText("₦65,390")).toBeTruthy();
     expect(screen.getByText("₦60,390")).toBeTruthy();
     expect(screen.getAllByText("Paid").length).toBeGreaterThanOrEqual(2);
+
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    const appendSpy = vi.spyOn(document.body, "appendChild");
+
+    fireEvent.click(payslipIdCell);
+    const downloadBtn = await screen.findByRole("button", {
+      name: /Download PDF/i,
+    });
+    fireEvent.click(downloadBtn);
+
+    await waitFor(() => expect(anchorClickSpy).toHaveBeenCalledTimes(1));
+    const appendedLink = appendSpy.mock.calls.find(
+      ([node]) => node instanceof HTMLAnchorElement,
+    )?.[0] as HTMLAnchorElement | undefined;
+    expect(appendedLink?.download).toBe("payslip-GREN_8993-2027-01.pdf");
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+
+    anchorClickSpy.mockRestore();
+    appendSpy.mockRestore();
 
     fireEvent.click(screen.getAllByRole("button", { name: "HR documents" })[0]);
     expect(await screen.findByText("Amara-Offer-Letter.pdf")).toBeTruthy();

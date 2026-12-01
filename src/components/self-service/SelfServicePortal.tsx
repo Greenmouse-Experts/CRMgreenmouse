@@ -231,16 +231,17 @@ export default function SelfServicePortal({
 
   const handleDownloadPayslip = async (payslip: Payslip) => {
     try {
-      const blob = await toast.promise(
-        downloadPayslipPdfMutation.mutateAsync({ itemId: payslip.id }),
-        {
-          loading: "Downloading payslip PDF...",
-          success: "Payslip PDF downloaded",
-          error: (error) => extract_message(error as AxiosError<ApiResponse>),
-        },
-      );
+      const promise = downloadPayslipPdfMutation.mutateAsync({
+        itemId: payslip.id,
+      });
+      toast.promise(promise, {
+        loading: "Downloading payslip PDF...",
+        success: "Payslip PDF downloaded",
+        error: (error) => extract_message(error as AxiosError<ApiResponse>),
+      });
+      const { blob, filename } = await promise;
       if (blob instanceof Blob) {
-        triggerBlobDownload(blob, `payslip-${payslip.id}.pdf`);
+        triggerBlobDownload(blob, filename || `payslip-${payslip.id}.pdf`);
       }
     } catch {
       // Handled by toast.promise
@@ -394,6 +395,7 @@ export default function SelfServicePortal({
         payslip={selectedPayslip}
         onClose={() => setSelectedPayslip(null)}
         onDownload={handleDownloadPayslip}
+        isDownloading={downloadPayslipPdfMutation.isPending}
       />
     </div>
   );

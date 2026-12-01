@@ -9,6 +9,7 @@ interface PayslipModalProps {
   payslip: Payslip | null;
   onClose: () => void;
   onDownload: (payslip: Payslip) => void;
+  isDownloading?: boolean;
 }
 
 interface PayslipRowProps {
@@ -32,6 +33,7 @@ export default function PayslipModal({
   payslip,
   onClose,
   onDownload,
+  isDownloading = false,
 }: PayslipModalProps) {
   const modalRef = useRef<ModalHandle>(null);
 
@@ -92,11 +94,12 @@ export default function PayslipModal({
         </button>
         <button
           type="button"
+          disabled={isDownloading}
           onClick={() => onDownload(payslip)}
           className="btn btn-sm bg-primary text-white hover:bg-primary/90 rounded-xl px-5 gap-1.5"
         >
           <Download className="size-3.5" />
-          <span>Download PDF</span>
+          <span>{isDownloading ? "Downloading..." : "Download PDF"}</span>
         </button>
       </div>
     </Modal>

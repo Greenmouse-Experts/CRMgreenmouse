@@ -7,6 +7,7 @@ import apiClient from "./simpleApi";
 import {
   downloadMyPayslipPdf,
   downloadPayrollRunAudit,
+  parseContentDispositionFilename,
   toPayrollRunStatus,
   toUiPayrollRun,
   toUiPayslip,
@@ -191,6 +192,38 @@ describe("payrollApi", () => {
     expect(toUiPayslip(result.current.data?.[0]).id).toBe(
       "da7edab0-f6be-448b-82bd-b32f0660a35a",
     );
+  });
+
+  it("extracts payslip PDF blob and content-disposition filename", async () => {
+    expect(
+      parseContentDispositionFilename(
+        'attachment; filename="payslip-GREN_8993-2027-01.pdf"',
+      ),
+    ).toBe("payslip-GREN_8993-2027-01.pdf");
+    expect(
+      parseContentDispositionFilename(
+        "attachment; filename*=UTF-8''payslip-GREN%208993.pdf",
+      ),
+    ).toBe("payslip-GREN 8993.pdf");
+
+    const pdfBlob = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: pdfBlob,
+      headers: {
+        "content-type": "application/pdf",
+        "content-disposition":
+          'attachment; filename="payslip-GREN_8993-2027-01.pdf"',
+      },
+    } as any);
+
+    const downloaded = await downloadMyPayslipPdf("item-42");
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/payroll/my/payslips/item-42/pdf",
+      { responseType: "blob" },
+    );
+    expect(downloaded.filename).toBe("payslip-GREN_8993-2027-01.pdf");
+    expect(downloaded.blob).toBeInstanceOf(Blob);
+    expect(downloaded.blob.type).toBe("application/pdf");
   });
 
   it("maps live run payload totals and item employee numbers", () => {
@@ -405,10 +438,12 @@ describe("payrollApi", () => {
       { responseType: "blob" },
     );
 
-    await downloadMyPayslipPdf("item-1");
+    const payslipRes = await downloadMyPayslipPdf("item-1");
     expect(apiClient.get).toHaveBeenCalledWith(
       "/payroll/my/payslips/item-1/pdf",
       { responseType: "blob" },
     );
+    expect(payslipRes.filename).toBe("payslip-item-1.pdf");
+    expect(payslipRes.blob).toBeInstanceOf(Blob);
   });
 });

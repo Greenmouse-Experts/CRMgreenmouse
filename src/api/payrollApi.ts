@@ -97,6 +97,64 @@ export interface MyPayrollOverview {
   [key: string]: any;
 }
 
+export interface DownloadedFile {
+  blob: Blob;
+  filename: string;
+}
+
+const getResponseHeader = (headers: any, name: string): string | undefined => {
+  if (!headers) return undefined;
+  if (typeof headers.get === "function") {
+    const val = headers.get(name);
+    return typeof val === "string" ? val : undefined;
+  }
+  const direct = headers[name] ?? headers[name.toLowerCase()];
+  return typeof direct === "string" ? direct : undefined;
+};
+
+export const parseContentDispositionFilename = (
+  disposition?: string | null,
+): string | undefined => {
+  if (!disposition) return undefined;
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+  if (utf8Match?.[1]) {
+    const cleaned = utf8Match[1].trim().replace(/^["']|["']$/g, "");
+    try {
+      return decodeURIComponent(cleaned) || undefined;
+    } catch {
+      return cleaned || undefined;
+    }
+  }
+  const match = /filename\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(
+    disposition,
+  );
+  return (match?.[1] ?? match?.[2] ?? match?.[3])?.trim() || undefined;
+};
+
+const rethrowReadableBlobError = async (error: any): Promise<never> => {
+  if (error?.response?.data instanceof Blob) {
+    try {
+      const text = await error.response.data.text();
+      const parsed = JSON.parse(text);
+      if (parsed?.message) {
+        const message = Array.isArray(parsed.message)
+          ? parsed.message.join(", ")
+          : String(parsed.message);
+        throw new Error(message);
+      }
+    } catch (parseErr) {
+      if (
+        parseErr instanceof Error &&
+        parseErr.message &&
+        !(parseErr instanceof SyntaxError)
+      ) {
+        throw parseErr;
+      }
+    }
+  }
+  throw error;
+};
+
 const unwrapList = (data: any, keys: string[]): any[] => {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.data)) return data.data;
@@ -641,10 +699,14 @@ export const useMarkPayrollRunPaid = () => {
 };
 
 export const downloadPayrollRunAudit = async (id: string): Promise<Blob> => {
-  const { data } = await apiClient.get(`/payroll/runs/${id}/download-audit`, {
-    responseType: "blob",
-  });
-  return data as Blob;
+  try {
+    const { data } = await apiClient.get(`/payroll/runs/${id}/download-audit`, {
+      responseType: "blob",
+    });
+    return data as Blob;
+  } catch (error) {
+    return rethrowReadableBlobError(error);
+  }
 };
 
 export const useDownloadPayrollAudit = () =>
@@ -665,11 +727,33 @@ export const useMyPayslips = () =>
     },
   });
 
-export const downloadMyPayslipPdf = async (itemId: string): Promise<Blob> => {
-  const { data } = await apiClient.get(`/payroll/my/payslips/${itemId}/pdf`, {
-    responseType: "blob",
-  });
-  return data as Blob;
+export const downloadMyPayslipPdf = async (
+  itemId: string,
+): Promise<DownloadedFile> => {
+  try {
+    const response = await apiClient.get(`/payroll/my/payslips/${itemId}/pdf`, {
+      responseType: "blob",
+    });
+    const contentType =
+      getResponseHeader(response.headers, "content-type") || "application/pdf";
+    const disposition = getResponseHeader(
+      response.headers,
+      "content-disposition",
+    );
+    const filename =
+      parseContentDispositionFilename(disposition) || `payslip-${itemId}.pdf`;
+    const rawData = response.data;
+    const blob =
+      rawData instanceof Blob
+        ? rawData.type
+          ? rawData
+          : new Blob([rawData], { type: contentType })
+        : new Blob([rawData], { type: contentType });
+
+    return { blob, filename };
+  } catch (error) {
+    return rethrowReadableBlobError(error);
+  }
 };
 
 export const useDownloadMyPayslipPdf = () =>

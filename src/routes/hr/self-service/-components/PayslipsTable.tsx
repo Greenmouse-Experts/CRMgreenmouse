@@ -103,6 +103,7 @@ export default function PayslipsTable({
         data={filteredPayslips}
         columns={columns}
         actions={actions}
+        onRowClick={onOpenDetail}
       />
     </div>
   );

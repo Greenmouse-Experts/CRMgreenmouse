@@ -37,10 +37,11 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
+  link.style.display = "none";
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function RouteComponent() {
@@ -182,14 +183,13 @@ function RouteComponent() {
 
   const handleDownloadAudit = async (id: string) => {
     try {
-      const blob = await toast.promise(
-        downloadAuditMutation.mutateAsync({ id }),
-        {
-          loading: "Downloading payroll audit schedule...",
-          success: "Payroll audit downloaded",
-          error: (error) => extract_message(error as never),
-        },
-      );
+      const promise = downloadAuditMutation.mutateAsync({ id });
+      toast.promise(promise, {
+        loading: "Downloading payroll audit schedule...",
+        success: "Payroll audit downloaded",
+        error: (error) => extract_message(error as never),
+      });
+      const blob = await promise;
       if (blob instanceof Blob) {
         triggerBlobDownload(blob, `payroll-audit-${id}.csv`);
       }
@@ -221,16 +221,17 @@ function RouteComponent() {
 
   const handleDownloadPayslipPdf = async (payslip: Payslip) => {
     try {
-      const blob = await toast.promise(
-        downloadPayslipPdfMutation.mutateAsync({ itemId: payslip.id }),
-        {
-          loading: "Downloading payslip PDF...",
-          success: "Payslip PDF downloaded",
-          error: (error) => extract_message(error as never),
-        },
-      );
+      const promise = downloadPayslipPdfMutation.mutateAsync({
+        itemId: payslip.id,
+      });
+      toast.promise(promise, {
+        loading: "Downloading payslip PDF...",
+        success: "Payslip PDF downloaded",
+        error: (error) => extract_message(error as never),
+      });
+      const { blob, filename } = await promise;
       if (blob instanceof Blob) {
-        triggerBlobDownload(blob, `payslip-${payslip.id}.pdf`);
+        triggerBlobDownload(blob, filename || `payslip-${payslip.id}.pdf`);
       }
     } catch {
       // Handled by toast.promise
