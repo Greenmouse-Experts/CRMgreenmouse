@@ -136,7 +136,11 @@ const formatPeriodLabel = (
   if (!source) return "—";
   const d = new Date(source);
   if (Number.isNaN(d.getTime())) return source;
-  return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 };
 
 const formatShortDate = (value?: string): string => {
@@ -147,6 +151,7 @@ const formatShortDate = (value?: string): string => {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 };
 
@@ -205,7 +210,7 @@ export const toPayslipStatus = (status?: string): PayslipStatus => {
 };
 
 export const toUiPayslip = (raw: any): UiPayslip => {
-  const r = raw?.item ?? raw ?? {};
+  const r = raw?.payslip ?? raw?.item ?? raw ?? {};
   const run = raw?.run ?? r?.run ?? {};
   const empObj =
     typeof r.employee === "object"
@@ -214,19 +219,48 @@ export const toUiPayslip = (raw: any): UiPayslip => {
         ? raw.employee
         : undefined;
 
-  const baseSalary = toNumber(r.baseSalary ?? r.basicSalary ?? r.basic ?? 0);
-  const allowances = toNumber(
-    r.allowancesTotal ?? r.totalAllowances ?? r.allowances ?? 0,
+  const earningsList = Array.isArray(r.earnings) ? r.earnings : [];
+  const sumEarningsBySource = (sources: string[]) =>
+    earningsList.reduce((sum: number, entry: any) => {
+      const src = String(entry?.source ?? entry?.type ?? "").toLowerCase();
+      return sources.includes(src) ? sum + toNumber(entry?.amount ?? 0) : sum;
+    }, 0);
+
+  const deductionsList = Array.isArray(r.deductions) ? r.deductions : [];
+  const sumDeductionsByKeyword = (keywords: string[]) =>
+    deductionsList.reduce((sum: number, entry: any) => {
+      const label =
+        `${entry?.source ?? ""} ${entry?.type ?? ""} ${entry?.name ?? ""}`.toLowerCase();
+      return keywords.some((kw) => label.includes(kw))
+        ? sum + toNumber(entry?.amount ?? 0)
+        : sum;
+    }, 0);
+
+  const baseSalary = toNumber(
+    r.baseSalary ?? r.basicSalary ?? r.basicPay ?? r.basic ?? 0,
   );
-  const overtime = toNumber(r.overtime ?? r.overtimeAmount ?? 0);
-  const bonus = toNumber(r.bonus ?? r.bonusesTotal ?? r.bonuses ?? 0);
+  const allowances =
+    toNumber(r.allowancesTotal ?? r.totalAllowances ?? r.allowances) ||
+    sumEarningsBySource(["allowance", "allowances"]);
+  const overtime =
+    toNumber(r.overtime ?? r.overtimeAmount) ||
+    sumEarningsBySource(["overtime"]);
+  const bonus =
+    toNumber(r.bonus ?? r.bonusesTotal ?? r.bonuses) ||
+    sumEarningsBySource(["bonus", "bonuses"]);
   const gross =
     toNumber(r.gross ?? r.grossPay ?? r.totalGross) ||
     baseSalary + allowances + overtime + bonus;
 
-  const tax = toNumber(r.tax ?? r.paye ?? r.payeTax ?? 0);
-  const pension = toNumber(r.pension ?? r.pensionDeduction ?? 0);
-  const loan = toNumber(r.loan ?? r.loanRecovery ?? r.loanDeduction ?? 0);
+  const tax =
+    toNumber(r.tax ?? r.paye ?? r.payeTax) ||
+    sumDeductionsByKeyword(["tax", "paye"]);
+  const pension =
+    toNumber(r.pension ?? r.pensionDeduction) ||
+    sumDeductionsByKeyword(["pension"]);
+  const loan =
+    toNumber(r.loan ?? r.loanRecovery ?? r.loanDeduction) ||
+    sumDeductionsByKeyword(["loan"]);
   const explicitDeductions = toNumber(
     r.totalDeductions ?? r.deductionsTotal ?? r.deductions,
   );

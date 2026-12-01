@@ -118,6 +118,81 @@ describe("payrollApi", () => {
     expect(uiSlip.accountMasked).toBe("•••• 7734");
   });
 
+  it("unwraps nested { run, payslip } entries from /payroll/my/payslips", async () => {
+    const rawEntry = {
+      run: {
+        id: "2cae6fca-b566-4f8c-b9bb-65bb8ed5d1d2",
+        periodStart: "2027-01-01",
+        periodEnd: "2027-01-31",
+        payDate: "2027-01-31",
+        currency: "NGN",
+        status: "paid",
+        finalizedAt: "2026-12-01T16:05:20.472Z",
+        paidAt: "2026-12-01T15:05:00.000Z",
+      },
+      payslip: {
+        id: "da7edab0-f6be-448b-82bd-b32f0660a35a",
+        tenantId: "da7457ab-612b-4e7e-a26f-18a912031e61",
+        runId: "2cae6fca-b566-4f8c-b9bb-65bb8ed5d1d2",
+        employeeId: "1b4daa9d-2e37-4377-8acc-2255b44052f6",
+        employeeNumber: "GREN_8993",
+        employeeName: "DANIEL NWANKWO",
+        department: "QA Department",
+        bankName: "Access Bank",
+        bankAccountNumber: "0023028815",
+        basicSalary: 60000,
+        basicPay: 60000,
+        prorationNumerator: 31,
+        prorationDenominator: 31,
+        earnings: [
+          { name: "House Allowance", amount: 4590, source: "allowance" },
+          { name: "Bike", amount: 800, source: "bonus" },
+        ],
+        deductions: [
+          { name: "Lateness", amount: 5000, source: "employee_deduction" },
+        ],
+        grossPay: 65390,
+        totalDeductions: 5000,
+        netPay: 60390,
+      },
+    };
+
+    const mapped = toUiPayslip(rawEntry);
+    expect(mapped).toMatchObject({
+      id: "da7edab0-f6be-448b-82bd-b32f0660a35a",
+      payrollRunId: "2cae6fca-b566-4f8c-b9bb-65bb8ed5d1d2",
+      month: "Jan 2027",
+      payDate: "31 Jan 2027",
+      employee: "DANIEL NWANKWO",
+      department: "QA Department",
+      baseSalary: 60000,
+      allowances: 4590,
+      overtime: 0,
+      bonus: 800,
+      gross: 65390,
+      totalDeductions: 5000,
+      netPay: 60390,
+      status: "Paid",
+      bank: "Access Bank",
+      accountMasked: "•••• 8815",
+    });
+
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: {
+        data: [rawEntry],
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      },
+    } as any);
+
+    const wrapper = createWrapper();
+    const { result } = renderHook(() => useMyPayslips(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toHaveLength(1);
+    expect(toUiPayslip(result.current.data?.[0]).id).toBe(
+      "da7edab0-f6be-448b-82bd-b32f0660a35a",
+    );
+  });
+
   it("maps live run payload totals and item employee numbers", () => {
     const uiRun = toUiPayrollRun({
       id: "run-live",
@@ -176,18 +251,15 @@ describe("payrollApi", () => {
       () => useUpdatePayrollSettings(),
       { wrapper },
     );
-    const { result: createRule } = renderHook(
-      () => useCreateStatutoryRule(),
-      { wrapper },
-    );
-    const { result: updateRule } = renderHook(
-      () => useUpdateStatutoryRule(),
-      { wrapper },
-    );
-    const { result: createComp } = renderHook(
-      () => useCreateCompensation(),
-      { wrapper },
-    );
+    const { result: createRule } = renderHook(() => useCreateStatutoryRule(), {
+      wrapper,
+    });
+    const { result: updateRule } = renderHook(() => useUpdateStatutoryRule(), {
+      wrapper,
+    });
+    const { result: createComp } = renderHook(() => useCreateCompensation(), {
+      wrapper,
+    });
 
     await waitFor(() =>
       expect(apiClient.get).toHaveBeenCalledWith(
@@ -301,7 +373,9 @@ describe("payrollApi", () => {
     });
 
     await calculateRun.current.mutateAsync({ id: "run-1" });
-    expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs/run-1/calculate");
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/payroll/runs/run-1/calculate",
+    );
 
     await submitRun.current.mutateAsync({ id: "run-1" });
     expect(apiClient.post).toHaveBeenCalledWith("/payroll/runs/run-1/submit");

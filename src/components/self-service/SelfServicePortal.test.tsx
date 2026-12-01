@@ -112,10 +112,40 @@ describe("SelfServicePortal", () => {
                   endDate: "2026-11-22",
                   daysRequested: "5.00",
                   status: "manager_pending",
+                  reason: "Family travel",
                   createdAt: "2026-11-10T09:00:00.000Z",
                 },
                 leaveTypeName: "Annual",
                 employeeName: "Amara Okafor",
+              },
+            ],
+          },
+        } as any;
+      }
+      if (url.includes("/attendance/corrections/mine")) {
+        return {
+          data: {
+            data: [
+              {
+                request: {
+                  id: "0cb46481-7920-412d-94ac-af0c46775bd0",
+                  date: "2026-11-30",
+                  correctionType: "missed_clock_in",
+                  correctedClockInAt: "2026-11-30T09:00:00.000Z",
+                  correctedClockOutAt: "2026-11-30T17:00:00.000Z",
+                  reason: "I forgot",
+                  evidenceUrl: null,
+                  status: "approved",
+                  reviewedAt: "2026-11-30T10:42:58.142Z",
+                  rejectionReason: null,
+                  createdAt: "2026-11-30T10:42:48.446Z",
+                },
+                staff: {
+                  id: "6855262d-ef4d-484c-83d0-7e268478d4c4",
+                  firstName: "DANIEL",
+                  lastName: "NWANKWO",
+                  email: "greenmousedev+pmemp@gmail.com",
+                },
               },
             ],
           },
@@ -138,15 +168,45 @@ describe("SelfServicePortal", () => {
           data: {
             data: [
               {
-                id: "ps-1",
-                periodStart: "2026-11-01",
-                gross: 780000,
-                totalDeductions: 130000,
-                netPay: 650000,
-                status: "ready",
-                bankName: "GTBank",
+                run: {
+                  id: "2cae6fca-b566-4f8c-b9bb-65bb8ed5d1d2",
+                  periodStart: "2027-01-01",
+                  periodEnd: "2027-01-31",
+                  payDate: "2027-01-31",
+                  currency: "NGN",
+                  status: "paid",
+                },
+                payslip: {
+                  id: "da7edab0-f6be-448b-82bd-b32f0660a35a",
+                  runId: "2cae6fca-b566-4f8c-b9bb-65bb8ed5d1d2",
+                  employeeName: "DANIEL NWANKWO",
+                  department: "QA Department",
+                  bankName: "Access Bank",
+                  bankAccountNumber: "0023028815",
+                  basicSalary: 60000,
+                  basicPay: 60000,
+                  earnings: [
+                    {
+                      name: "House Allowance",
+                      amount: 4590,
+                      source: "allowance",
+                    },
+                    { name: "Bike", amount: 800, source: "bonus" },
+                  ],
+                  deductions: [
+                    {
+                      name: "Lateness",
+                      amount: 5000,
+                      source: "employee_deduction",
+                    },
+                  ],
+                  grossPay: 65390,
+                  totalDeductions: 5000,
+                  netPay: 60390,
+                },
               },
             ],
+            meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
           },
         } as any;
       }
@@ -158,7 +218,7 @@ describe("SelfServicePortal", () => {
     cleanup();
   });
 
-  it("renders greeting banner, quick action tiles, and My requests table", async () => {
+  it("renders greeting banner, quick action tiles, My requests details, and opens correction modal", async () => {
     renderPortal("/staff");
 
     expect(await screen.findByText(/Hi Amara/)).toBeTruthy();
@@ -184,14 +244,72 @@ describe("SelfServicePortal", () => {
     ).toBeGreaterThanOrEqual(1);
 
     expect(await screen.findByText(/Annual leave Nov 18–22/i)).toBeTruthy();
+    expect(screen.getByText(/5 days · Family travel/i)).toBeTruthy();
+
+    const correctionRowTitle = await screen.findByText(
+      /Attendance correction · Nov 30/i,
+    );
+    expect(correctionRowTitle).toBeTruthy();
+    expect(screen.getByText(/Missed Clock In .* I forgot/i)).toBeTruthy();
+    expect(screen.getByText("Approved")).toBeTruthy();
+
+    fireEvent.click(correctionRowTitle);
+    expect(
+      await screen.findByText("0cb46481-7920-412d-94ac-af0c46775bd0"),
+    ).toBeTruthy();
+    expect(screen.getByText("DANIEL NWANKWO")).toBeTruthy();
+    expect(screen.getByText("Corrected Clock In")).toBeTruthy();
+    expect(screen.getByText("Corrected Clock Out")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to Attendance" }));
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/staff/attendance" });
 
     fireEvent.click(screen.getByRole("button", { name: "Request leave" }));
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/staff/leave" });
 
     fireEvent.click(screen.getAllByRole("button", { name: "My payslips" })[0]);
-    expect(await screen.findByText("ps-1")).toBeTruthy();
+    expect(
+      await screen.findByText("da7edab0-f6be-448b-82bd-b32f0660a35a"),
+    ).toBeTruthy();
+    expect(screen.getByText("Jan 2027")).toBeTruthy();
+    expect(screen.getByText("₦65,390")).toBeTruthy();
+    expect(screen.getByText("₦60,390")).toBeTruthy();
+    expect(screen.getAllByText("Paid").length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getAllByRole("button", { name: "HR documents" })[0]);
     expect(await screen.findByText("Amara-Offer-Letter.pdf")).toBeTruthy();
+  });
+
+  it("supports Load more when more than 5 requests exist", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url.includes("/attendance/corrections/mine")) {
+        return {
+          data: {
+            data: Array.from({ length: 7 }, (_, i) => ({
+              request: {
+                id: `corr-${i + 1}`,
+                date: `2026-11-${String(10 + i).padStart(2, "0")}`,
+                correctionType: "missed_clock_in",
+                reason: `Reason ${i + 1}`,
+                status: "pending",
+                createdAt: `2026-11-${String(10 + i).padStart(2, "0")}T10:00:00.000Z`,
+              },
+            })),
+          },
+        } as any;
+      }
+      return { data: { data: [] } } as any;
+    });
+
+    renderPortal("/hr");
+
+    expect(await screen.findByText("Showing 5 of 7 requests")).toBeTruthy();
+    expect(screen.queryByText(/Reason 1$/)).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Load more \(2 more\)/i }),
+    );
+    expect(await screen.findByText("Showing 7 of 7 requests")).toBeTruthy();
+    expect(screen.getByText(/Reason 1$/)).toBeTruthy();
   });
 });

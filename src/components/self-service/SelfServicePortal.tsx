@@ -4,8 +4,6 @@ import { toast } from "sonner";
 import {
   Calendar,
   Clock,
-  Download,
-  ExternalLink,
   FileText,
   GraduationCap,
   Receipt,
@@ -31,9 +29,7 @@ import type { AxiosError } from "axios";
 import type { ApiResponse } from "@/api/simpleApi";
 import LeaveRequestModal from "@/routes/staff/self-service/-components/LeaveRequestModal";
 import PayslipModal from "@/routes/staff/self-service/-components/PayslipModal";
-import PayslipsTable from "@/routes/staff/self-service/-components/PayslipsTable";
 import {
-  formatCurrency,
   getSelfServiceSummary,
   mapSelfServiceLeaveRequest,
 } from "@/routes/staff/self-service/-components/selfServiceData";
@@ -41,120 +37,30 @@ import type {
   LeaveRequest,
   Payslip,
 } from "@/routes/staff/self-service/-components/types";
+import CorrectionRequestModal from "./CorrectionRequestModal";
+import HrDocumentsPanel from "./HrDocumentsPanel";
+import MyPayslipsPanel from "./MyPayslipsPanel";
+import MyRequestsPanel from "./MyRequestsPanel";
+import QuickActionsGrid, { type QuickActionItem } from "./QuickActionsGrid";
+import SelfServiceBanner from "./SelfServiceBanner";
+import {
+  formatDateRangeShort,
+  formatMonthDay,
+  formatRequestStatusLabel,
+  formatTimeShort,
+  getToneFromStatus,
+  normalizeCorrectionItem,
+  triggerBlobDownload,
+} from "./selfServiceUtils";
+import type {
+  ActivePanel,
+  CorrectionRequestDetail,
+  SelfServiceBasePath,
+  UnifiedRequestRow,
+} from "./types";
 
 interface SelfServicePortalProps {
-  basePath: "/hr" | "/staff";
-}
-
-type ActivePanel = "requests" | "payslips" | "documents";
-
-interface UnifiedRequestRow {
-  id: string;
-  kind: "leave" | "correction";
-  title: string;
-  submittedLabel: string;
-  sortTime: number;
-  statusLabel: string;
-  tone: "amber" | "emerald" | "rose" | "slate";
-  leaveRequest?: LeaveRequest;
-}
-
-function triggerBlobDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-function formatMonthDay(value?: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function formatDateRangeShort(start?: string, end?: string): string {
-  if (!start) return "";
-  const s = new Date(start);
-  if (Number.isNaN(s.getTime())) return start;
-  const sMonth = s.toLocaleDateString("en-US", { month: "short" });
-  const sDay = s.getDate();
-  if (!end || end === start) return `${sMonth} ${sDay}`;
-  const e = new Date(end);
-  if (Number.isNaN(e.getTime())) return `${sMonth} ${sDay}`;
-  const eMonth = e.toLocaleDateString("en-US", { month: "short" });
-  const eDay = e.getDate();
-  return sMonth === eMonth
-    ? `${sMonth} ${sDay}–${eDay}`
-    : `${sMonth} ${sDay}–${eMonth} ${eDay}`;
-}
-
-function formatRequestStatusLabel(status?: string): string {
-  const s = String(status ?? "")
-    .trim()
-    .toLowerCase();
-  switch (s) {
-    case "manager_pending":
-    case "pending_manager_approval":
-      return "Pending Manager Approval";
-    case "hr_pending":
-    case "pending_hr_approval":
-      return "Pending HR Approval";
-    case "pending":
-      return "Pending";
-    case "submitted":
-      return "Submitted";
-    case "approved":
-      return "Approved";
-    case "rejected":
-      return "Rejected";
-    case "cancelled":
-    case "canceled":
-      return "Cancelled";
-    default:
-      return status
-        ? status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
-        : "Pending";
-  }
-}
-
-function statusBadgeForRequest(label: string, tone: UnifiedRequestRow["tone"]) {
-  const palette = {
-    emerald: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
-    amber: "bg-amber-50 text-amber-700 border-amber-200/80",
-    rose: "bg-rose-50 text-rose-700 border-rose-200/80",
-    slate: "bg-slate-100 text-slate-600 border-slate-200",
-  }[tone];
-
-  const dot = {
-    emerald: "bg-emerald-500",
-    amber: "bg-amber-500",
-    rose: "bg-rose-500",
-    slate: "bg-slate-400",
-  }[tone];
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${palette}`}
-    >
-      <span className={`size-1.5 rounded-full ${dot}`} />
-      {label}
-    </span>
-  );
-}
-
-function getToneFromStatus(status?: string): UnifiedRequestRow["tone"] {
-  const s = String(status ?? "").toLowerCase();
-  if (s.includes("approve") || s === "resolved" || s === "completed") {
-    return "emerald";
-  }
-  if (s.includes("reject") || s.includes("declin")) return "rose";
-  if (s.includes("cancel")) return "slate";
-  return "amber";
+  basePath: SelfServiceBasePath;
 }
 
 export default function SelfServicePortal({
@@ -166,6 +72,8 @@ export default function SelfServicePortal({
   const [activePanel, setActivePanel] = useState<ActivePanel>("requests");
   const [selectedLeaveRequest, setSelectedLeaveRequest] =
     useState<LeaveRequest | null>(null);
+  const [selectedCorrectionRequest, setSelectedCorrectionRequest] =
+    useState<CorrectionRequestDetail | null>(null);
   const [selectedPayslip, setSelectedPayslip] = useState<Payslip | null>(null);
 
   const authUser = get_user_value()?.user;
@@ -255,11 +163,19 @@ export default function SelfServicePortal({
       const statusDisplay = formatRequestStatusLabel(
         req.status || mapped.status,
       );
+      const daysLabel =
+        mapped.days > 0
+          ? `${mapped.days} ${mapped.days === 1 ? "day" : "days"}`
+          : undefined;
+      const detailSummary = [daysLabel, mapped.reason?.trim()]
+        .filter(Boolean)
+        .join(" · ");
 
       return {
         id: `leave-${mapped.id}`,
         kind: "leave",
         title,
+        detailSummary: detailSummary || undefined,
         submittedLabel: formatMonthDay(submittedAt),
         sortTime: submittedAt ? new Date(submittedAt).getTime() || 0 : 0,
         statusLabel: statusDisplay,
@@ -271,19 +187,30 @@ export default function SelfServicePortal({
     const correctionRows: UnifiedRequestRow[] = (
       correctionsQuery.data ?? []
     ).map((corr) => {
-      const dateStr = corr.date ?? corr.createdAt;
-      const statusDisplay = formatRequestStatusLabel(corr.status);
+      const normalized = normalizeCorrectionItem(corr);
+      const submittedAt = normalized.createdAt ?? normalized.date;
+      const timeRange =
+        normalized.correctedClockInAt || normalized.correctedClockOutAt
+          ? `${formatTimeShort(normalized.correctedClockInAt)} – ${formatTimeShort(normalized.correctedClockOutAt)}`
+          : undefined;
+      const detailSummary = [
+        normalized.correctionTypeLabel,
+        timeRange,
+        normalized.reason?.trim(),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
       return {
-        id: `corr-${corr.id}`,
+        id: `corr-${normalized.id || submittedAt || "item"}`,
         kind: "correction",
-        title: `Attendance correction${dateStr ? ` · ${formatMonthDay(dateStr)}` : ""}`,
-        submittedLabel: formatMonthDay(corr.createdAt ?? corr.date),
-        sortTime:
-          (corr.createdAt ?? corr.date)
-            ? new Date(corr.createdAt ?? corr.date).getTime() || 0
-            : 0,
-        statusLabel: statusDisplay,
-        tone: getToneFromStatus(corr.status),
+        title: `Attendance correction${normalized.date ? ` · ${formatMonthDay(normalized.date)}` : ""}`,
+        detailSummary: detailSummary || undefined,
+        submittedLabel: formatMonthDay(submittedAt),
+        sortTime: submittedAt ? new Date(submittedAt).getTime() || 0 : 0,
+        statusLabel: normalized.statusLabel,
+        tone: normalized.tone,
+        correctionRequest: normalized,
       };
     });
 
@@ -328,7 +255,7 @@ export default function SelfServicePortal({
     });
   };
 
-  const quickActions = [
+  const quickActions: QuickActionItem[] = [
     {
       label: "Request leave",
       icon: Calendar,
@@ -371,46 +298,14 @@ export default function SelfServicePortal({
 
   return (
     <div className="space-y-6 pb-16">
-      {/* Dark Greeting Banner */}
-      <div className="rounded-2xl bg-[#0e241f] px-6 py-7 sm:px-8 sm:py-8 text-white shadow-sm">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a359]">
-          SELF-SERVICE
-        </div>
-        <h1 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-white">
-          Hi {firstName} <span aria-hidden="true">👋</span>
-        </h1>
-        <p className="mt-1.5 text-sm text-white/75">
-          {availableLeaveDays} leave days available · next payday {nextPayday}
-        </p>
-      </div>
+      <SelfServiceBanner
+        firstName={firstName}
+        availableLeaveDays={availableLeaveDays}
+        nextPayday={nextPayday}
+      />
 
-      {/* 2x3 Quick Action Tiles */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {quickActions.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.label}
-              type="button"
-              onClick={item.onClick}
-              className={`flex items-center gap-3.5 rounded-2xl bg-base-100 border px-5 py-4 shadow-xs hover:shadow-md transition-all text-left cursor-pointer ${
-                item.active
-                  ? "border-primary ring-1 ring-primary/20"
-                  : "border-base-200/90 hover:border-primary/30"
-              }`}
-            >
-              <div className="size-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Icon className="size-5" />
-              </div>
-              <span className="font-semibold text-sm text-base-content">
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <QuickActionsGrid items={quickActions} />
 
-      {/* Main Content Card */}
       <div
         ref={contentRef}
         className="card bg-base-100 border border-base-200/90 rounded-2xl shadow-xs p-5 sm:p-6 space-y-4"
@@ -449,167 +344,37 @@ export default function SelfServicePortal({
         </div>
 
         {activePanel === "requests" && (
-          <div className="overflow-x-auto">
-            <table className="table w-full">
-              <thead>
-                <tr className="border-b border-base-200 text-[11px] font-semibold uppercase tracking-wider text-base-content/60">
-                  <th className="pl-0">Request</th>
-                  <th>Submitted</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-base-200/80 text-sm">
-                {requestRows.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={3}
-                      className="py-8 text-center text-base-content/65"
-                    >
-                      {leaveRequestsQuery.isLoading ||
-                      correctionsQuery.isLoading
-                        ? "Loading your requests..."
-                        : "You have no leave or attendance correction requests yet."}
-                    </td>
-                  </tr>
-                ) : (
-                  requestRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => {
-                        if (row.leaveRequest) {
-                          setSelectedLeaveRequest(row.leaveRequest);
-                        } else {
-                          navigate({ to: `${basePath}/attendance` });
-                        }
-                      }}
-                      className="hover:bg-base-200/40 cursor-pointer transition-colors"
-                    >
-                      <td className="pl-0 font-medium text-base-content">
-                        {row.title}
-                      </td>
-                      <td className="text-base-content/75">
-                        {row.submittedLabel}
-                      </td>
-                      <td>
-                        {statusBadgeForRequest(row.statusLabel, row.tone)}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <MyRequestsPanel
+            rows={requestRows}
+            isLoading={
+              leaveRequestsQuery.isLoading || correctionsQuery.isLoading
+            }
+            onSelectRow={(row) => {
+              if (row.leaveRequest) {
+                setSelectedLeaveRequest(row.leaveRequest);
+              } else if (row.correctionRequest) {
+                setSelectedCorrectionRequest(row.correctionRequest);
+              } else {
+                navigate({ to: `${basePath}/attendance` });
+              }
+            }}
+          />
         )}
 
         {activePanel === "payslips" && (
-          <div className="space-y-5">
-            {(overview || compensation) && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="rounded-xl border border-base-200 bg-base-200/30 p-4">
-                  <div className="text-xs text-base-content/70">
-                    Basic Salary
-                  </div>
-                  <div className="text-lg font-bold text-base-content mt-0.5">
-                    {formatCurrency(Number(compensation?.basicSalary ?? 0))}
-                  </div>
-                  <div className="text-[11px] text-base-content/70 mt-0.5">
-                    {compensation?.effectiveFrom
-                      ? `Effective ${compensation.effectiveFrom}`
-                      : "Current salary structure"}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-base-200 bg-base-200/30 p-4">
-                  <div className="text-xs text-base-content/70">
-                    Latest Net Pay
-                  </div>
-                  <div className="text-lg font-bold text-primary mt-0.5">
-                    {formatCurrency(
-                      Number(
-                        overview?.latestNetPay ?? payslips[0]?.netPay ?? 0,
-                      ),
-                    )}
-                  </div>
-                  <div className="text-[11px] text-base-content/70 mt-0.5">
-                    {overview?.lastPayDate
-                      ? `Last paid ${overview.lastPayDate}`
-                      : "Most recent statement"}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-base-200 bg-base-200/30 p-4">
-                  <div className="text-xs text-base-content/70">
-                    YTD Net Pay
-                  </div>
-                  <div className="text-lg font-bold text-emerald-700 mt-0.5">
-                    {formatCurrency(Number(overview?.ytdNetPay ?? 0))}
-                  </div>
-                  <div className="text-[11px] text-base-content/70 mt-0.5">
-                    YTD Gross: {formatCurrency(Number(overview?.ytdGross ?? 0))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <PayslipsTable
-              payslips={payslips}
-              onOpenDetail={setSelectedPayslip}
-            />
-          </div>
+          <MyPayslipsPanel
+            payslips={payslips}
+            overview={overview}
+            compensation={compensation}
+            onOpenDetail={setSelectedPayslip}
+          />
         )}
 
         {activePanel === "documents" && (
-          <div className="space-y-3">
-            {documents.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-base-300 p-8 text-center text-sm text-base-content/70">
-                No HR documents attached to your employee profile yet.
-              </div>
-            ) : (
-              <div className="divide-y divide-base-200 rounded-xl border border-base-200">
-                {documents.map((doc, idx) => (
-                  <div
-                    key={`${doc.url}-${idx}`}
-                    className="flex items-center justify-between gap-3 p-3.5"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                        <FileText className="size-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm text-base-content truncate">
-                          {doc.fileName || doc.kind || "HR Document"}
-                        </div>
-                        {doc.kind && (
-                          <div className="text-xs text-base-content/65 capitalize">
-                            {doc.kind.replace(/_/g, " ")}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <a
-                      href={doc.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn-xs btn-outline rounded-lg gap-1 shrink-0"
-                    >
-                      <ExternalLink className="size-3" />
-                      <span>Open</span>
-                    </a>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between rounded-xl bg-base-200/40 p-3 text-xs text-base-content/75">
-              <span>Need payslip PDFs or official pay statements?</span>
-              <button
-                type="button"
-                onClick={() => setActivePanel("payslips")}
-                className="btn btn-xs btn-ghost text-primary gap-1"
-              >
-                <Download className="size-3" />
-                <span>Go to My payslips</span>
-              </button>
-            </div>
-          </div>
+          <HrDocumentsPanel
+            documents={documents}
+            onGoToPayslips={() => setActivePanel("payslips")}
+          />
         )}
       </div>
 
@@ -617,6 +382,12 @@ export default function SelfServicePortal({
         request={selectedLeaveRequest}
         onClose={() => setSelectedLeaveRequest(null)}
         onCancel={handleCancelLeaveRequest}
+      />
+
+      <CorrectionRequestModal
+        request={selectedCorrectionRequest}
+        onClose={() => setSelectedCorrectionRequest(null)}
+        onViewAttendance={() => navigate({ to: `${basePath}/attendance` })}
       />
 
       <PayslipModal
