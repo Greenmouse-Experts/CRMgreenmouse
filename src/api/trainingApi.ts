@@ -149,6 +149,10 @@ export interface CompleteEnrollmentPayload {
   notes?: string;
 }
 
+export interface DeclineEnrollmentPayload {
+  enrollmentId: string;
+}
+
 export interface IssueCertificatePayload {
   enrollmentId: string;
   certificateUrl: string;
@@ -766,6 +770,24 @@ export function useCompleteTrainingEnrollment() {
       const response = await apiClient.post<any>(
         `/training/enrollments/${enrollmentId}/complete`,
         { ...(notes ? { notes } : {}) },
+      );
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: TRAINING_QUERY_KEYS.all });
+    },
+  });
+}
+
+/**
+ * Decline an Enrollment (`POST /v1/training/enrollments/:id/decline`)
+ */
+export function useDeclineTrainingEnrollment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ enrollmentId }: DeclineEnrollmentPayload) => {
+      const response = await apiClient.post<any>(
+        `/training/enrollments/${enrollmentId}/decline`,
       );
       return response.data;
     },

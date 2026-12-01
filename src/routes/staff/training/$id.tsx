@@ -17,6 +17,7 @@ import type { TrainingSession } from "@/routes/hr/training/-components/types";
 import {
   downloadTrainingMaterial,
   normalizeMyLearningEntry,
+  useDeclineTrainingEnrollment,
   useMyTrainingLearning,
   useTrainingCourse,
   useTrainingCourseMaterials,
@@ -40,6 +41,7 @@ import {
   MapPin,
   ShieldAlert,
   Video,
+  XCircle,
 } from "lucide-react";
 
 export const Route = createFileRoute("/staff/training/$id")({
@@ -53,6 +55,7 @@ function StaffTrainingCourseDetailPage() {
   const courseQuery = useTrainingCourse(id);
   const materialsQuery = useTrainingCourseMaterials(id);
   const myLearningQuery = useMyTrainingLearning();
+  const declineEnrollmentMutation = useDeclineTrainingEnrollment();
   const orgQuery = usePortalOrganization();
   const colleaguesQuery = useEmployeeColleagues({ limit: 100 });
 
@@ -137,6 +140,26 @@ function StaffTrainingCourseDetailPage() {
       } else {
         toast.error(extract_message(error));
       }
+    }
+  };
+
+  const handleDeclineEnrollment = async (
+    enrollmentId: string,
+    courseTitle: string,
+  ) => {
+    if (
+      !confirm(
+        `Decline your enrollment in "${courseTitle}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await declineEnrollmentMutation.mutateAsync({ enrollmentId });
+      toast.success("Training enrollment declined");
+    } catch (error) {
+      toast.error(extract_message(error));
     }
   };
 
@@ -348,6 +371,52 @@ function StaffTrainingCourseDetailPage() {
                   </a>
                 </div>
               )}
+
+              {(() => {
+                const enrollmentId = myEnrollmentFromLearning?.enrollmentId;
+                const statusLower = String(myStatus).toLowerCase();
+                const canDecline =
+                  Boolean(enrollmentId) &&
+                  ![
+                    "completed",
+                    "cancelled",
+                    "canceled",
+                    "declined",
+                    "withdrawn",
+                    "rejected",
+                  ].includes(statusLower);
+
+                if (!canDecline || !enrollmentId) return null;
+
+                return (
+                  <div className="rounded-xl border border-base-200 bg-base-200/30 p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-base-content">
+                        Need to opt out of this training?
+                      </p>
+                      <p className="text-xs text-base-content/70">
+                        Decline your enrollment if you can no longer take part.
+                        Your manager or HR can re-enroll you later.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDeclineEnrollment(enrollmentId, detail.title)
+                      }
+                      disabled={declineEnrollmentMutation.isPending}
+                      className="btn btn-sm btn-outline btn-error rounded-xl gap-1.5"
+                    >
+                      {declineEnrollmentMutation.isPending ? (
+                        <span className="loading loading-spinner loading-xs" />
+                      ) : (
+                        <XCircle className="size-4" />
+                      )}
+                      <span>Decline enrollment</span>
+                    </button>
+                  </div>
+                );
+              })()}
 
               {/* Overview & Materials */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

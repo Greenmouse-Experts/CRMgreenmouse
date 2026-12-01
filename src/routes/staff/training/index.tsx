@@ -176,7 +176,7 @@ function RouteComponent() {
         </div>
       )}
 
-      <MyLearningSection />
+      <MyLearningSection allowDecline />
 
       <StaffCourseCardsGrid
         allRelevantCourses={allRelevantCourses}
