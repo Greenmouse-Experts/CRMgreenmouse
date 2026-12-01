@@ -312,7 +312,7 @@ export default function ShiftsSection({
                 </div>
 
                 <div className="pt-3 border-t border-base-200 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-xs text-base-content/75 min-w-0">
+                  {/*<div className="flex items-center gap-1.5 text-xs text-base-content/75 min-w-0">
                     <Users className="size-3.5 shrink-0 text-primary" />
                     <span className="truncate">
                       {assignedNames.length > 0
@@ -324,15 +324,15 @@ export default function ShiftsSection({
                           ? `${assignedCount} staff assigned`
                           : "No staff assigned"}
                     </span>
-                  </div>
+                  </div>*/}
 
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center flex-1 gap-2">
                     {onAssignUnassigned && (
                       <button
                         type="button"
                         aria-label={`Assign unassigned employees to ${shift.name || "shift"}`}
                         onClick={() => openAssignUnassignedConfirm(shift)}
-                        className="btn btn-sm btn-ghost border border-base-300 hover:border-primary/40 hover:bg-primary/5 hover:text-primary rounded-xl px-3 gap-1.5"
+                        className="btn btn-sm flex-1 btn-ghost border border-base-300 hover:border-primary/40 hover:bg-primary/5 hover:text-primary rounded-xl px-3 gap-1.5"
                       >
                         <UserCheck className="size-3.5" />
                         <span>Assign unassigned</span>
