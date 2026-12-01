@@ -979,7 +979,6 @@ function VacancyDetailPage() {
                 isOpen={Boolean(convertTarget)}
                 onClose={() => setConvertTargetId(null)}
                 onConvertToEmployee={handleConvertToEmployee}
-                managers={approverOptions}
                 defaultWorkLocation={vacancy.location}
                 isPending={convertToEmployeeMutation.isPending}
               />

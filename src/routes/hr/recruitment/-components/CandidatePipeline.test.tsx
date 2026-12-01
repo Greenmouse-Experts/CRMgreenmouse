@@ -51,6 +51,40 @@ vi.mock("@/components/DialogModal", () => ({
   ),
 }));
 
+vi.mock("@/components/inputs/SimpleSelect", () => ({
+  default: ({
+    route,
+    value,
+    onChange,
+    label,
+    render: renderItem,
+  }: {
+    route: string;
+    value: string;
+    onChange: (val: string) => void;
+    label?: string;
+    render: (item: any, index: number) => ReactNode;
+  }) => {
+    const items =
+      route === "/employees"
+        ? [{ id: "emp-mgr-1", firstName: "Grace", lastName: "Hopper" }]
+        : [];
+    return (
+      <div>
+        {label && <label>{label}</label>}
+        <select
+          data-route={route}
+          aria-label={label ?? "Simple select"}
+          value={value ?? ""}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          {items.map((item, idx) => renderItem(item, idx))}
+        </select>
+      </div>
+    );
+  },
+}));
+
 vi.mock("sonner", () => ({
   toast: {
     success: (...args: unknown[]) => toastSuccessMock(...args),
@@ -405,7 +439,7 @@ describe("CandidatePipeline & Offer Flow", () => {
     expect(onConvertToEmployeeClick).toHaveBeenCalledTimes(1);
   });
 
-  it("submits ConvertToEmployeeModal payload prefilled from offer and handles success/error", async () => {
+  it("submits ConvertToEmployeeModal payload prefilled from offer, loads employees via SimpleSelect, and handles success/error", async () => {
     const acceptedCandidate: Candidate = {
       id: "app-4",
       name: "Margaret Hamilton",
@@ -433,7 +467,6 @@ describe("CandidatePipeline & Offer Flow", () => {
         isOpen={true}
         onClose={onClose}
         onConvertToEmployee={onConvertToEmployee}
-        managers={[{ id: "mgr-1", name: "Grace Hopper" }]}
         defaultWorkLocation="Lagos"
       />,
     );
@@ -443,9 +476,14 @@ describe("CandidatePipeline & Offer Flow", () => {
     ) as HTMLInputElement;
     expect(dateInput.value).toBe("2026-12-10");
 
+    const managerSelect = screen.getByLabelText(
+      "Manager (optional)",
+    ) as HTMLSelectElement;
+    expect(managerSelect.getAttribute("data-route")).toBe("/employees");
+
     const selects = container.querySelectorAll("select");
     fireEvent.change(selects[0], { target: { value: "Contract" } });
-    fireEvent.change(selects[1], { target: { value: "mgr-1" } });
+    fireEvent.change(managerSelect, { target: { value: "emp-mgr-1" } });
 
     const locationInput = screen.getByPlaceholderText("e.g. Lagos, Remote");
     fireEvent.change(locationInput, { target: { value: "Abuja" } });
@@ -467,7 +505,7 @@ describe("CandidatePipeline & Offer Flow", () => {
         id: "app-4",
         startDate: "2026-12-10",
         contractType: "Contract",
-        managerId: "mgr-1",
+        managerId: "emp-mgr-1",
         workLocation: "Abuja",
         needsSystemAccount: false,
       });

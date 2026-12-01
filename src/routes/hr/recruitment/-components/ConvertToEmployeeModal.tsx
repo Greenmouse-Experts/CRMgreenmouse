@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { Fragment, useEffect, useRef } from "react";
+import { Controller, FormProvider, useForm } from "react-hook-form";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
 import SimpleInput from "@/components/inputs/SimpleInput";
 import LocalSelect from "@/components/inputs/LocalSelect";
+import SimpleSelect from "@/components/inputs/SimpleSelect";
+import type { EmployeeRecord } from "@/api/employeesApi";
 import type { ConvertToEmployeePayload } from "@/api/recruitmentApi";
 import type { Candidate } from "./types";
 import type { OfferDetails } from "./mappers";
@@ -17,7 +19,6 @@ interface ConvertToEmployeeModalProps {
   onConvertToEmployee: (
     payload: { id: string } & ConvertToEmployeePayload,
   ) => Promise<unknown>;
-  managers: Array<{ id: string; name: string }>;
   defaultWorkLocation?: string;
   isPending?: boolean;
 }
@@ -48,7 +49,6 @@ export default function ConvertToEmployeeModal({
   isOpen,
   onClose,
   onConvertToEmployee,
-  managers,
   defaultWorkLocation,
   isPending = false,
 }: ConvertToEmployeeModalProps) {
@@ -59,6 +59,7 @@ export default function ConvertToEmployeeModal({
   });
 
   const {
+    control,
     register,
     handleSubmit,
     reset,
@@ -148,18 +149,34 @@ export default function ConvertToEmployeeModal({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <LocalSelect
-              label="Manager (optional)"
-              disabled={busy}
-              {...register("managerId")}
-            >
-              <option value="">Select manager (optional)</option>
-              {managers.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </LocalSelect>
+            <Controller
+              control={control}
+              name="managerId"
+              render={({ field }) => (
+                <SimpleSelect<EmployeeRecord>
+                  route="/employees"
+                  value={field.value}
+                  onChange={field.onChange}
+                  label="Manager (optional)"
+                  render={(employee, index) => {
+                    const name =
+                      [employee.firstName, employee.lastName]
+                        .filter(Boolean)
+                        .join(" ") ||
+                      employee.email ||
+                      "Unnamed";
+                    return (
+                      <Fragment key={employee.id}>
+                        {index === 0 && (
+                          <option value="">Select manager (optional)</option>
+                        )}
+                        <option value={employee.id}>{name}</option>
+                      </Fragment>
+                    );
+                  }}
+                />
+              )}
+            />
             <SimpleInput
               label="Work location (optional)"
               type="text"

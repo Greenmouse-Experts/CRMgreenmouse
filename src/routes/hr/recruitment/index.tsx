@@ -619,7 +619,6 @@ function RouteComponent() {
         isOpen={Boolean(convertTarget)}
         onClose={() => setConvertTargetId(null)}
         onConvertToEmployee={handleConvertToEmployee}
-        managers={approverOptions}
         isPending={convertToEmployeeMutation.isPending}
       />
 
