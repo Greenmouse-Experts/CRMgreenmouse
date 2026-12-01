@@ -4,6 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HrDashboard from "./HrDashboard";
 
+const hrDashboardMock = vi.fn();
 const attendanceSummaryMock = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
@@ -36,6 +37,14 @@ vi.mock("recharts", () => ({
   Tooltip: () => null,
   Line: () => null,
   Bar: () => null,
+}));
+
+vi.mock("@/store/authStore", () => ({
+  get_user_value: () => ({ user: { firstName: "Grace" } }),
+}));
+
+vi.mock("@/api/hrDashboardApi", () => ({
+  useHrDashboard: () => hrDashboardMock(),
 }));
 
 vi.mock("@/api/employeesApi", () => ({
@@ -76,13 +85,72 @@ const renderDashboard = () => {
   );
 };
 
-describe("HrDashboard - attendance summary integration", () => {
+describe("HrDashboard - /hr/dashboard and attendance summary integration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hrDashboardMock.mockReturnValue({ isLoading: false, data: undefined });
   });
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("renders KPI metrics from /v1/hr/dashboard", () => {
+    hrDashboardMock.mockReturnValue({
+      isLoading: false,
+      data: {
+        totalEmployees: {
+          count: 6,
+          previousMonthCount: 0,
+          changePercent: null,
+        },
+        newEmployees: { count: 6, period: "2026-11" },
+        attendance: { date: "2026-11-30", present: 0, absent: 3, onLeave: 0 },
+        pendingLeave: { count: 1 },
+        openVacancies: { count: 0 },
+        upcomingBirthdays: {
+          count: 0,
+          window: { from: "2026-11-30", to: "2026-12-14", days: 14 },
+        },
+        upcomingReviews: {
+          count: 3,
+          cycle: {
+            id: "742ae701-d8bc-452d-a073-b6cb0a542819",
+            name: "test",
+            dueDate: "2026-11-30",
+          },
+        },
+        payroll: {
+          status: "calculated",
+          period: { start: "2026-12-01", end: "2026-12-31" },
+        },
+      },
+    });
+    attendanceSummaryMock.mockReturnValue({
+      isLoading: false,
+      data: {
+        summary: {
+          attendanceRate: 0,
+          expectedDays: 3,
+          attendedDays: 0,
+          absences: 3,
+        },
+        dailyAttendance: [],
+        insights: [],
+      },
+    });
+
+    renderDashboard();
+
+    expect(screen.getByText("Total Employees")).toBeTruthy();
+    expect(screen.getAllByText("6").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Present Today")).toBeTruthy();
+    expect(screen.getByText("Absent Today")).toBeTruthy();
+    expect(screen.getByText("Pending Leave")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
+    expect(screen.getByText("Upcoming Reviews")).toBeTruthy();
+    expect(screen.getByText("Payroll Status")).toBeTruthy();
+    expect(screen.getByText("Calculated")).toBeTruthy();
   });
 
   it("renders attendance summary metrics and dailyAttendance series from /reports/attendance-summary", () => {
