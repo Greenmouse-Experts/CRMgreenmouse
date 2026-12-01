@@ -8,6 +8,7 @@ export interface PerformanceCycle {
   startDate: string;
   endDate: string;
   dueDate: string;
+  stage?: string;
   status?: string;
   [key: string]: any;
 }
@@ -72,6 +73,16 @@ const toNumericValue = (value: unknown): number | undefined => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 };
+
+export function toUiCycle(raw: any): PerformanceCycle {
+  const cycle = raw?.cycle ?? raw ?? {};
+  const stage = cycle.stage ?? cycle.status ?? raw?.stage ?? raw?.status;
+  return {
+    ...cycle,
+    stage,
+    status: cycle.status ?? stage,
+  };
+}
 
 /**
  * The goals endpoint returns each row wrapped as
@@ -197,7 +208,7 @@ export const usePerformanceCycles = (options?: { enabled?: boolean }) =>
         "/performance/cycles",
         authConfig(),
       );
-      return unwrapList<PerformanceCycle>(data, ["cycles", "items"]);
+      return unwrapList<any>(data, ["cycles", "items"]).map(toUiCycle);
     },
     enabled: options?.enabled ?? true,
   });

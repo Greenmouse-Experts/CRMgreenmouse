@@ -6,10 +6,18 @@ import {
   BookOpen,
   Building2,
   CheckCircle2,
+  Code,
   Eye,
   GraduationCap,
+  Monitor,
+  Rocket,
   Search,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  Users,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import StatCard from "@/components/StatCard";
 
 interface StaffCourseCardsGridProps {
@@ -58,6 +66,26 @@ export default function StaffCourseCardsGrid({
       case "Other":
       default:
         return "bg-amber-50 text-amber-700 border-amber-200";
+    }
+  };
+
+  const getCategoryIcon = (category: string): LucideIcon => {
+    switch (category) {
+      case "Compliance":
+        return ShieldCheck;
+      case "Management":
+        return Users;
+      case "Sales":
+        return TrendingUp;
+      case "Technical":
+        return Code;
+      case "Onboarding":
+        return Rocket;
+      case "Soft skills":
+        return Sparkles;
+      case "Other":
+      default:
+        return BookOpen;
     }
   };
 
@@ -193,18 +221,22 @@ export default function StaffCourseCardsGrid({
         </div>
 
         {filteredCourses.length === 0 ? (
-          <div className="card bg-base-100 border border-base-200 shadow-sm p-10 text-center space-y-2">
-            <BookOpen className="size-8 mx-auto text-base-content/40" />
-            <p className="font-bold text-base-content">
-              No training courses match this view
-            </p>
-            <p className="text-xs text-base-content/70 max-w-md mx-auto">
-              {scopeTab === "department"
-                ? departmentName
-                  ? `HR hasn't assigned any department-specific trainings to ${departmentName} yet.`
-                  : "Your employee profile is not currently mapped to a department."
-                : "Check back later for new courses published for your department."}
-            </p>
+          <div className="card bg-base-100 border border-base-200 shadow-sm p-10 text-center space-y-3">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-base-200 text-base-content/50">
+              <BookOpen className="size-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-bold text-base-content">
+                No training courses match this view
+              </p>
+              <p className="text-xs text-base-content/70 max-w-md mx-auto">
+                {scopeTab === "department"
+                  ? departmentName
+                    ? `HR hasn't assigned any department-specific trainings to ${departmentName} yet.`
+                    : "Your employee profile is not currently mapped to a department."
+                  : "Check back later for new courses published for your department."}
+              </p>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -214,31 +246,26 @@ export default function StaffCourseCardsGrid({
               ).toLowerCase();
               const isEnrolled = enrolledCourseIds.has(course.id);
               const objectiveSnippet = stripHtml(course.learningObjectives);
+              const CategoryIcon = getCategoryIcon(course.category);
 
               return (
-                <div
+                <article
                   key={course.id}
                   onClick={() => onSelectCourse(course)}
-                  className="card bg-base-100 border border-base-200 shadow-sm p-5 hover:shadow-md hover:border-primary/30 transition-all cursor-pointer flex flex-col justify-between gap-4"
+                  className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-base-200 bg-base-100 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-within:ring-2 focus-within:ring-primary/40"
                 >
-                  <div className="space-y-3">
+                  <div className="flex flex-1 flex-col gap-3.5 p-5">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${getCategoryBadgeClass(
-                            course.category,
-                          )}`}
-                        >
-                          {course.category}
-                        </span>
-                        {course.mandatory && (
-                          <span className="badge badge-sm badge-error badge-outline font-semibold">
-                            Mandatory
-                          </span>
-                        )}
-                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${getCategoryBadgeClass(
+                          course.category,
+                        )}`}
+                      >
+                        <CategoryIcon className="size-3" />
+                        {course.category}
+                      </span>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         {isEnrolled && (
                           <span className="badge badge-sm badge-primary font-medium">
                             Enrolled
@@ -256,52 +283,66 @@ export default function StaffCourseCardsGrid({
                       </div>
                     </div>
 
-                    <div>
-                      <h3 className="font-bold text-base text-base-content line-clamp-2">
+                    <div className="space-y-1.5">
+                      <h3 className="text-base font-bold leading-snug text-base-content line-clamp-2">
                         {course.title}
                       </h3>
                       {objectiveSnippet && (
-                        <p className="text-xs text-base-content/75 mt-1.5 line-clamp-2">
+                        <p className="text-xs leading-relaxed text-base-content/70 line-clamp-2">
                           {objectiveSnippet}
                         </p>
                       )}
                     </div>
+
+                    {course.mandatory && (
+                      <span className="badge badge-sm badge-error badge-outline w-fit font-semibold">
+                        Mandatory
+                      </span>
+                    )}
                   </div>
 
-                  <div className="space-y-3 pt-3 border-t border-base-200">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/80">
-                      <span className="inline-flex items-center gap-1 font-medium text-primary">
-                        <Building2 className="size-3.5" />
-                        {getAudienceLabel(course)}
-                      </span>
-                      <span>{course.mode || "Virtual"}</span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-base-content/70 inline-flex items-center gap-1">
+                  <div className="flex items-end justify-between gap-2 border-t border-base-200 bg-base-200/40 px-5 py-3">
+                    <div className="min-w-0 space-y-1 text-xs text-base-content/80">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+                          <Building2 className="size-3.5 shrink-0" />
+                          <span className="truncate">
+                            {getAudienceLabel(course)}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Monitor className="size-3.5 shrink-0 text-base-content/50" />
+                          {course.mode || "Virtual"}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5">
                         {course.certificateOnCompletion ? (
                           <>
                             <Award className="size-3.5 text-amber-500" />
                             Certificate included
                           </>
                         ) : (
-                          "Participation training"
+                          <>
+                            <BookOpen className="size-3.5 text-base-content/50" />
+                            Participation training
+                          </>
                         )}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectCourse(course);
-                        }}
-                        className="btn btn-sm btn-ghost text-primary hover:bg-primary/10 rounded-lg gap-1"
-                      >
-                        <Eye className="size-3.5" />
-                        <span>View details</span>
-                      </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectCourse(course);
+                      }}
+                      className="btn btn-sm btn-primary btn-soft shrink-0 rounded-lg gap-1"
+                    >
+                      <span>View</span>
+                      <Eye className="size-3.5" />
+                    </button>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>

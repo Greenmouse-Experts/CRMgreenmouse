@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import apiClient from "./simpleApi";
 import {
   toUiAppraisal,
+  toUiCycle,
   toUiGoal,
   useCalibrateAppraisal,
   useCalibrationHistory,
@@ -48,17 +49,17 @@ describe("performanceApi", () => {
     vi.clearAllMocks();
   });
 
-  it("fetches performance cycles with ES auth import (no CommonJS require)", async () => {
+  it("fetches performance cycles and normalizes stage to status", async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce({
       data: {
         data: [
           {
             id: "cycle-1",
-            name: "Q4 2026",
-            startDate: "2026-10-01",
-            endDate: "2026-12-31",
-            dueDate: "2026-12-20",
-            status: "goal_setting",
+            name: "1st appraisal",
+            startDate: "2026-11-30",
+            endDate: "2026-11-30",
+            dueDate: "2026-11-30",
+            stage: "manager_review",
           },
         ],
       },
@@ -74,7 +75,25 @@ describe("performanceApi", () => {
       headers: { Authorization: "Bearer test-token-123" },
     });
     expect(result.current.data).toHaveLength(1);
-    expect(result.current.data?.[0].id).toBe("cycle-1");
+    expect(result.current.data?.[0]).toMatchObject({
+      id: "cycle-1",
+      stage: "manager_review",
+      status: "manager_review",
+    });
+
+    expect(
+      toUiCycle({
+        id: "cycle-2",
+        name: "Q1",
+        startDate: "2027-01-01",
+        endDate: "2027-03-31",
+        dueDate: "2027-03-31",
+        stage: "calibration",
+      }),
+    ).toMatchObject({
+      stage: "calibration",
+      status: "calibration",
+    });
   });
 
   it("fetches goals, appraisals, and my overview using Postman endpoints", async () => {

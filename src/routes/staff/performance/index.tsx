@@ -30,14 +30,19 @@ export const Route = createFileRoute("/staff/performance/")({
   component: RouteComponent,
 });
 
-function resolveStepIndex(cycleStatus?: string): number {
-  const s = (cycleStatus ?? "").toLowerCase();
+function resolveStepIndex(cycleStage?: string): number {
+  const s = (cycleStage ?? "").toLowerCase();
   if (!s) return 1;
   if (s.includes("goal")) return 0;
   if (s.includes("self")) return 1;
   if (s.includes("manager")) return 2;
   if (s.includes("calibrat")) return 3;
-  if (s.includes("sign") || s.includes("feedback") || s.includes("closed")) {
+  if (
+    s.includes("sign") ||
+    s.includes("feedback") ||
+    s.includes("closed") ||
+    s.includes("complete")
+  ) {
     return REVIEW_CYCLE_STEPS.length - 1;
   }
   return 1;
@@ -196,7 +201,11 @@ function RouteComponent() {
 
       {currentCycle && (
         <ReviewCycleStepper
-          currentStepIndex={resolveStepIndex(currentCycle.status)}
+          currentStepIndex={resolveStepIndex(
+            currentCycle.stage ?? currentCycle.status,
+          )}
+          cycleName={currentCycle.name}
+          dueDate={currentCycle.dueDate}
         />
       )}
 

@@ -11,7 +11,7 @@ const sampleCycles: PerformanceCycle[] = [
     startDate: "2026-11-01",
     endDate: "2026-11-30",
     dueDate: "2026-12-09",
-    status: "goal_setting",
+    stage: "goal_setting",
   },
   {
     id: "cycle-2",
@@ -19,7 +19,7 @@ const sampleCycles: PerformanceCycle[] = [
     startDate: "2026-12-01",
     endDate: "2026-12-31",
     dueDate: "2027-01-10",
-    status: "self_assessment",
+    stage: "manager_review",
   },
 ];
 
@@ -45,7 +45,7 @@ describe("CycleSelectorSection", () => {
     expect(screen.getByText("fire")).toBeTruthy();
     expect(screen.getByText("test")).toBeTruthy();
     expect(screen.getByText("Goal setting")).toBeTruthy();
-    expect(screen.getByText("Self assessment")).toBeTruthy();
+    expect(screen.getByText("Manager review")).toBeTruthy();
     expect(screen.getByText("Due 2026-12-09")).toBeTruthy();
     expect(screen.getByText("Latest")).toBeTruthy();
   });

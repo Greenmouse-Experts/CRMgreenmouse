@@ -17,23 +17,22 @@ interface CycleSelectorSectionProps {
   onSelectCycle: (cycleId: string | null) => void;
 }
 
-function formatCycleStage(status?: string): string {
-  const raw = (status ?? "").trim();
+function formatCycleStage(stage?: string): string {
+  const raw = (stage ?? "").trim();
   if (!raw) return "Active";
   const s = raw.toLowerCase();
   if (s.includes("goal")) return "Goal setting";
   if (s.includes("self")) return "Self assessment";
   if (s.includes("manager")) return "Manager review";
   if (s.includes("calibrat")) return "Calibration";
-  if (s.includes("sign") || s.includes("feedback")) return "Feedback & sign-off";
+  if (s.includes("sign") || s.includes("feedback"))
+    return "Feedback & sign-off";
   if (s.includes("closed") || s.includes("complete")) return "Completed";
-  return raw
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return raw.replace(/[_-]+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
-function getStageBadgeClass(status?: string): string {
-  const s = (status ?? "").toLowerCase();
+function getStageBadgeClass(stage?: string): string {
+  const s = (stage ?? "").toLowerCase();
   if (s.includes("closed") || s.includes("complete") || s.includes("sign")) {
     return "bg-emerald-50 text-emerald-700 border-emerald-200";
   }
@@ -65,12 +64,13 @@ export default function CycleSelectorSection({
     return cycles.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
-        (c.status ?? "").toLowerCase().includes(q),
+        (c.stage ?? c.status ?? "").toLowerCase().includes(q),
     );
   }, [cycles, searchTerm]);
 
   const activeCycle =
-    cycles.find((c) => c.id === (selectedCycleId ?? activeCycleId)) ?? cycles[0];
+    cycles.find((c) => c.id === (selectedCycleId ?? activeCycleId)) ??
+    cycles[0];
 
   return (
     <section className="card bg-base-100 border border-base-200 shadow-sm p-4 sm:p-5 space-y-4">
@@ -147,6 +147,7 @@ export default function CycleSelectorSection({
             const isExplicitlySelected = selectedCycleId === cycle.id;
             const isImplicitActive =
               selectedCycleId === null && activeCycle?.id === cycle.id;
+            const cycleStage = cycle.stage ?? cycle.status;
 
             return (
               <button
@@ -189,10 +190,10 @@ export default function CycleSelectorSection({
 
                   <span
                     className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold shrink-0 ${getStageBadgeClass(
-                      cycle.status,
+                      cycleStage,
                     )}`}
                   >
-                    {formatCycleStage(cycle.status)}
+                    {formatCycleStage(cycleStage)}
                   </span>
                 </div>
 
