@@ -210,6 +210,10 @@ export function normalizeTrainingParticipant(
     attendanceStatus:
       enrollment?.attendanceStatus || p.attendanceStatus || "not_recorded",
     attendanceNotes: enrollment?.attendanceNotes ?? p.attendanceNotes ?? null,
+    attendanceRecordedBy:
+      enrollment?.attendanceRecordedBy ?? p.attendanceRecordedBy ?? null,
+    attendanceRecordedAt:
+      enrollment?.attendanceRecordedAt ?? p.attendanceRecordedAt ?? null,
     completionNotes: enrollment?.completionNotes ?? p.completionNotes ?? null,
     certificateEligible: Boolean(
       enrollment?.certificateEligible ?? p.certificateEligible,
@@ -220,6 +224,23 @@ export function normalizeTrainingParticipant(
     completedAt: enrollment?.completedAt ?? p.completedAt ?? null,
     enrolledAt: enrollment?.enrolledAt ?? null,
   };
+}
+
+export function isParticipantAttendanceRecorded(
+  p: Pick<
+    NormalizedParticipant,
+    "attendanceStatus" | "attendanceRecordedAt" | "attendanceRecordedBy"
+  >,
+): boolean {
+  const status = String(p.attendanceStatus || "").toLowerCase();
+  return (
+    Boolean(p.attendanceRecordedAt) ||
+    Boolean(p.attendanceRecordedBy) ||
+    (status !== "" &&
+      status !== "not_recorded" &&
+      status !== "pending" &&
+      status !== "unmarked")
+  );
 }
 
 export function toBackendCategory(cat: CourseCategory): BackendCourseCategory {

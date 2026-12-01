@@ -8,6 +8,7 @@ import {
   extractMyLearningDetail,
   extractMyLearningItems,
   normalizeMyLearningEntry,
+  useMarkTrainingAttendance,
   useMyTrainingLearningDetail,
 } from "./trainingApi";
 
@@ -216,5 +217,30 @@ describe("trainingApi my-learning helpers", () => {
 
     expect(result.current.fetchStatus).toBe("idle");
     expect(apiClient.get).not.toHaveBeenCalled();
+  });
+
+  it("marks session attendance with trimmed required notes via PUT /training/sessions/:id/attendance/:enrollmentId", async () => {
+    vi.mocked(apiClient.put).mockResolvedValueOnce({
+      data: { data: { status: "attended" } },
+    });
+
+    const { result } = renderHook(() => useMarkTrainingAttendance(), {
+      wrapper: createWrapper(),
+    });
+
+    await result.current.mutateAsync({
+      sessionId: "sess-1",
+      enrollmentId: "enr-1",
+      status: "attended",
+      notes: "  Arrived 5 mins early and completed lab  ",
+    });
+
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/training/sessions/sess-1/attendance/enr-1",
+      {
+        status: "attended",
+        notes: "Arrived 5 mins early and completed lab",
+      },
+    );
   });
 });

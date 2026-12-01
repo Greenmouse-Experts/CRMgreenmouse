@@ -136,7 +136,7 @@ export interface MarkAttendancePayload {
   sessionId: string;
   enrollmentId: string;
   status: "attended" | "absent" | "excused";
-  notes?: string;
+  notes: string;
 }
 
 export interface AssignEnrollmentSessionPayload {
@@ -210,6 +210,8 @@ export interface TrainingParticipantItem {
   status?: string;
   attendanceStatus?: string;
   attendanceNotes?: string | null;
+  attendanceRecordedBy?: string | null;
+  attendanceRecordedAt?: string | null;
   completionNotes?: string | null;
   certificateEligible?: boolean;
   certificateUrl?: string | null;
@@ -793,7 +795,7 @@ export function useMarkTrainingAttendance() {
     }: MarkAttendancePayload) => {
       const response = await apiClient.put<any>(
         `/training/sessions/${sessionId}/attendance/${enrollmentId}`,
-        { status, ...(notes ? { notes } : {}) },
+        { status, notes: notes.trim() },
       );
       return response.data;
     },

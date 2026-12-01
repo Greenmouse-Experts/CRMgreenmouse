@@ -68,6 +68,8 @@ export interface NormalizedParticipant {
   status: string;
   attendanceStatus: string;
   attendanceNotes?: string | null;
+  attendanceRecordedBy?: string | null;
+  attendanceRecordedAt?: string | null;
   completionNotes?: string | null;
   certificateEligible: boolean;
   certificateUrl?: string | null;

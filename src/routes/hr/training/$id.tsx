@@ -13,6 +13,7 @@ import {
   formatCourseCost,
   formatSessionDate,
   formatSessionDateTime,
+  isParticipantAttendanceRecorded,
   mapBackendCategoryToUi,
   mapBackendDeliveryModeToUi,
   mapBackendSessionRecordToUi,
@@ -107,6 +108,12 @@ function TrainingCourseDetailPage() {
   const [sessionFilterId, setSessionFilterId] = useState<string>("all");
 
   // Per-participant inline panels
+  const [attendanceTarget, setAttendanceTarget] = useState<{
+    sessionId: string;
+    enrollmentId: string;
+    status: "attended" | "absent" | "excused";
+  } | null>(null);
+  const [attendanceNotes, setAttendanceNotes] = useState("");
   const [certTargetId, setCertTargetId] = useState<string | null>(null);
   const [certUrl, setCertUrl] = useState("");
   const [completeTargetId, setCompleteTargetId] = useState<string | null>(null);
@@ -285,14 +292,23 @@ function TrainingCourseDetailPage() {
     sessionId: string,
     enrollmentId: string,
     status: "attended" | "absent" | "excused",
+    notes: string,
   ) => {
+    const trimmedNotes = notes.trim();
+    if (!trimmedNotes) {
+      toast.error("Please enter attendance notes.");
+      return;
+    }
     try {
       await markAttendanceMutation.mutateAsync({
         sessionId,
         enrollmentId,
         status,
+        notes: trimmedNotes,
       });
       toast.success(`Attendance marked as ${status}`);
+      setAttendanceTarget(null);
+      setAttendanceNotes("");
     } catch (err) {
       toast.error(extract_message(err));
     }
@@ -340,6 +356,19 @@ function TrainingCourseDetailPage() {
       setCertUrl("");
     } catch (err) {
       toast.error(extract_message(err));
+    }
+  };
+
+  const attendanceBadgeClass = (status: string) => {
+    switch (status.toLowerCase()) {
+      case "attended":
+        return "badge-success badge-outline";
+      case "absent":
+        return "badge-error badge-outline";
+      case "excused":
+        return "badge-warning badge-outline";
+      default:
+        return "badge-ghost";
     }
   };
 
@@ -919,6 +948,14 @@ function TrainingCourseDetailPage() {
                         : undefined;
                       const isCompleted =
                         p.status.toLowerCase() === "completed";
+                      const attendanceRecorded =
+                        isParticipantAttendanceRecorded(p);
+                      const isEditingAttendance =
+                        !attendanceRecorded &&
+                        attendanceTarget?.enrollmentId === p.enrollmentId;
+                      const activeAttendanceStatus = isEditingAttendance
+                        ? attendanceTarget.status
+                        : p.attendanceStatus;
 
                       return (
                         <div
@@ -950,7 +987,11 @@ function TrainingCourseDetailPage() {
                                 >
                                   {p.status.replace(/_/g, " ")}
                                 </span>
-                                <span className="badge badge-sm badge-ghost capitalize">
+                                <span
+                                  className={`badge badge-sm font-semibold capitalize ${attendanceBadgeClass(
+                                    p.attendanceStatus,
+                                  )}`}
+                                >
                                   Attendance:{" "}
                                   {p.attendanceStatus.replace(/_/g, " ")}
                                 </span>
@@ -965,6 +1006,21 @@ function TrainingCourseDetailPage() {
                                       : "Unassigned"}
                                   </strong>
                                 </span>
+                                {p.attendanceRecordedAt && (
+                                  <span>
+                                    Recorded:{" "}
+                                    <strong>
+                                      {formatSessionDate(
+                                        p.attendanceRecordedAt,
+                                      )}
+                                    </strong>
+                                  </span>
+                                )}
+                                {p.attendanceNotes && (
+                                  <span>
+                                    Note: <strong>{p.attendanceNotes}</strong>
+                                  </span>
+                                )}
                                 {p.certificateUrl && (
                                   <a
                                     href={p.certificateUrl}
@@ -1004,22 +1060,27 @@ function TrainingCourseDetailPage() {
                                   </select>
                                 )}
 
-                                {p.sessionId && (
+                                {p.sessionId && !attendanceRecorded && (
                                   <>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        handleAttendance(
-                                          p.sessionId!,
-                                          p.enrollmentId,
-                                          "attended",
-                                        )
-                                      }
+                                      onClick={() => {
+                                        setAttendanceTarget({
+                                          sessionId: p.sessionId!,
+                                          enrollmentId: p.enrollmentId,
+                                          status: "attended",
+                                        });
+                                        if (!isEditingAttendance) {
+                                          setAttendanceNotes("");
+                                        }
+                                        setCompleteTargetId(null);
+                                        setCertTargetId(null);
+                                      }}
                                       disabled={
                                         markAttendanceMutation.isPending
                                       }
                                       className={`btn btn-sm rounded-lg gap-1 ${
-                                        p.attendanceStatus === "attended"
+                                        activeAttendanceStatus === "attended"
                                           ? "btn-success text-white"
                                           : "btn-outline btn-success"
                                       }`}
@@ -1029,18 +1090,23 @@ function TrainingCourseDetailPage() {
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        handleAttendance(
-                                          p.sessionId!,
-                                          p.enrollmentId,
-                                          "absent",
-                                        )
-                                      }
+                                      onClick={() => {
+                                        setAttendanceTarget({
+                                          sessionId: p.sessionId!,
+                                          enrollmentId: p.enrollmentId,
+                                          status: "absent",
+                                        });
+                                        if (!isEditingAttendance) {
+                                          setAttendanceNotes("");
+                                        }
+                                        setCompleteTargetId(null);
+                                        setCertTargetId(null);
+                                      }}
                                       disabled={
                                         markAttendanceMutation.isPending
                                       }
                                       className={`btn btn-sm rounded-lg gap-1 ${
-                                        p.attendanceStatus === "absent"
+                                        activeAttendanceStatus === "absent"
                                           ? "btn-error text-white"
                                           : "btn-outline btn-error"
                                       }`}
@@ -1050,18 +1116,23 @@ function TrainingCourseDetailPage() {
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        handleAttendance(
-                                          p.sessionId!,
-                                          p.enrollmentId,
-                                          "excused",
-                                        )
-                                      }
+                                      onClick={() => {
+                                        setAttendanceTarget({
+                                          sessionId: p.sessionId!,
+                                          enrollmentId: p.enrollmentId,
+                                          status: "excused",
+                                        });
+                                        if (!isEditingAttendance) {
+                                          setAttendanceNotes("");
+                                        }
+                                        setCompleteTargetId(null);
+                                        setCertTargetId(null);
+                                      }}
                                       disabled={
                                         markAttendanceMutation.isPending
                                       }
                                       className={`btn btn-sm rounded-lg gap-1 ${
-                                        p.attendanceStatus === "excused"
+                                        activeAttendanceStatus === "excused"
                                           ? "btn-warning text-white"
                                           : "btn-outline btn-warning"
                                       }`}
@@ -1078,6 +1149,7 @@ function TrainingCourseDetailPage() {
                                     onClick={() => {
                                       setCompleteTargetId(p.enrollmentId);
                                       setCompletionNotes("");
+                                      setAttendanceTarget(null);
                                       setCertTargetId(null);
                                     }}
                                     className="btn btn-sm btn-outline rounded-lg gap-1"
@@ -1092,6 +1164,7 @@ function TrainingCourseDetailPage() {
                                   onClick={() => {
                                     setCertTargetId(p.enrollmentId);
                                     setCertUrl(p.certificateUrl || "");
+                                    setAttendanceTarget(null);
                                     setCompleteTargetId(null);
                                   }}
                                   className="btn btn-sm btn-ghost text-primary rounded-lg gap-1"
@@ -1106,6 +1179,55 @@ function TrainingCourseDetailPage() {
                               </div>
                             )}
                           </div>
+
+                          {isEditingAttendance && (
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-base-200">
+                              <span className="badge badge-sm badge-ghost capitalize font-semibold shrink-0">
+                                {attendanceTarget.status}
+                              </span>
+                              <input
+                                type="text"
+                                required
+                                value={attendanceNotes}
+                                onChange={(e) =>
+                                  setAttendanceNotes(e.target.value)
+                                }
+                                placeholder="Attendance notes (required)..."
+                                aria-label={`Attendance notes for ${p.name}`}
+                                className="input input-bordered input-xs flex-1 min-w-[180px] rounded-lg bg-base-200/80"
+                              />
+                              <button
+                                type="button"
+                                disabled={
+                                  markAttendanceMutation.isPending ||
+                                  !attendanceNotes.trim()
+                                }
+                                onClick={() =>
+                                  handleAttendance(
+                                    attendanceTarget.sessionId,
+                                    attendanceTarget.enrollmentId,
+                                    attendanceTarget.status,
+                                    attendanceNotes,
+                                  )
+                                }
+                                className="btn btn-sm bg-primary text-white rounded-lg"
+                              >
+                                {markAttendanceMutation.isPending
+                                  ? "Saving..."
+                                  : "Save attendance"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAttendanceTarget(null);
+                                  setAttendanceNotes("");
+                                }}
+                                className="btn btn-sm btn-ghost rounded-lg"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
 
                           {completeTargetId === p.enrollmentId && (
                             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-base-200">
