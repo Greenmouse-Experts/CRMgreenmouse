@@ -68,7 +68,7 @@ export default function VacancyCard({
         </span>
         {vacancy.id ? (
           <Link
-            to="/home/careers/$slug/$id"
+            to="/home/careers/$slug/jobs/$id"
             params={{ slug: companySlug, id: vacancy.id }}
             className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors group-hover:border-[#5958ed] group-hover:bg-[#5958ed] group-hover:text-white"
           >

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HrDashboard from "./HrDashboard";
 
@@ -153,20 +153,20 @@ describe("HrDashboard - /hr/dashboard and attendance summary integration", () =>
     expect(screen.getByText("Calculated")).toBeTruthy();
   });
 
-  it("renders attendance summary metrics and dailyAttendance series from /reports/attendance-summary", () => {
+  it("renders attendance summary metrics, dailyAttendance series, period selector, and insights from /reports/attendance-summary", () => {
     attendanceSummaryMock.mockReturnValue({
       isLoading: false,
       data: {
-        period: { period: "6_months", from: "2026-06-01", to: "2026-11-30" },
+        period: { period: "6_months", from: "2026-07-01", to: "2026-12-01" },
         summary: {
           attendanceRate: 0,
           averageLateArrivalsPerDay: 0,
-          absences: 3,
-          overtimeHours: 0,
-          expectedDays: 3,
+          absences: 6,
+          overtimeHours: 2,
+          expectedDays: 6,
           attendedDays: 0,
-          lateDays: 0,
-          overtimeMinutes: 0,
+          lateDays: 1,
+          overtimeMinutes: 120,
         },
         dailyAttendance: [
           {
@@ -181,21 +181,35 @@ describe("HrDashboard - /hr/dashboard and attendance summary integration", () =>
             day: "Tue",
             averagePresent: 0,
             averageLate: 0,
-            averageAbsent: 0,
+            averageAbsent: 0.1,
           },
         ],
         employees: [],
-        insights: [],
+        insights: [
+          {
+            type: "repeated-absences",
+            message: "3 employees recorded more than one unexplained absence.",
+          },
+        ],
       },
     });
 
     renderDashboard();
 
     expect(attendanceSummaryMock).toHaveBeenCalledWith({ period: "6_months" });
-    expect(screen.getByText("Rate 0% · 0/3 days · 3 absences")).toBeTruthy();
+    expect(screen.getByText("Rate 0% · 0/6 days · 6 absences")).toBeTruthy();
+    expect(screen.getByText("2026-07-01 – 2026-12-01")).toBeTruthy();
+    expect(screen.getByText("Late (1)")).toBeTruthy();
+    expect(screen.getByText("Absent (6)")).toBeTruthy();
+    expect(screen.getByText("Overtime: 2h")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "3 employees recorded more than one unexplained absence.",
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("Attended Days")).toBeTruthy();
     expect(screen.getByText("Absences")).toBeTruthy();
-    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("6")).toBeTruthy();
 
     const charts = screen.getAllByTestId("recharts-bar");
     const attendanceChart = charts[charts.length - 1];
@@ -203,8 +217,12 @@ describe("HrDashboard - /hr/dashboard and attendance summary integration", () =>
       JSON.parse(attendanceChart.getAttribute("data-chart") || "[]"),
     ).toEqual([
       { day: "Mon", averagePresent: 0, averageLate: 0, averageAbsent: 0.1 },
-      { day: "Tue", averagePresent: 0, averageLate: 0, averageAbsent: 0 },
+      { day: "Tue", averagePresent: 0, averageLate: 0, averageAbsent: 0.1 },
     ]);
+
+    const periodSelect = screen.getByLabelText("Attendance summary period");
+    fireEvent.change(periodSelect, { target: { value: "3_months" } });
+    expect(attendanceSummaryMock).toHaveBeenCalledWith({ period: "3_months" });
   });
 
   it("renders empty placeholder when dailyAttendance is empty without falling back to dummy numbers", () => {
