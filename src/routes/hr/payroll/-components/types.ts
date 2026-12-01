@@ -15,6 +15,7 @@ export type PayrollRunStatus =
 export interface PayrollRunItem {
   id: string;
   employeeId?: string;
+  employeeNumber?: string;
   employee: string;
   department: string;
   role: string;

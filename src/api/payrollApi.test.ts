@@ -118,6 +118,49 @@ describe("payrollApi", () => {
     expect(uiSlip.accountMasked).toBe("•••• 7734");
   });
 
+  it("maps live run payload totals and item employee numbers", () => {
+    const uiRun = toUiPayrollRun({
+      id: "run-live",
+      periodStart: "2026-11-01",
+      periodEnd: "2026-11-30",
+      payDate: "2026-11-30",
+      payFrequency: "monthly",
+      status: "submitted",
+      employeeCount: 3,
+      grossTotal: 223333,
+      deductionTotal: 0,
+      netTotal: 223333,
+      preparedBy: "44186fee-6ac8-480b-8c30-0195adf20f81",
+      items: [
+        {
+          id: "item-live",
+          employeeId: "7555aa9a-317c-4a75-8230-6c9113f1a3ee",
+          employeeNumber: "EMP-A936B2FB",
+          employeeName: "DANIEL HR",
+          department: "QA Department",
+          bankName: "Access Bank",
+          bankAccountNumber: "9065808832",
+          basicSalary: 500000,
+          basicPay: 83333,
+          grossPay: 83333,
+          totalDeductions: 0,
+          netPay: 83333,
+        },
+      ],
+    });
+
+    expect(uiRun.cycle).toBe("Monthly");
+    expect(uiRun.status).toBe("Pending Approval");
+    expect(uiRun.gross).toBe(223333);
+    expect(uiRun.deductions).toBe(0);
+    expect(uiRun.net).toBe(223333);
+    expect(uiRun.employees).toBe(3);
+    expect(uiRun.preparedBy).toBe("Payroll Admin");
+    expect(uiRun.items?.[0].employeeNumber).toBe("EMP-A936B2FB");
+    expect(uiRun.items?.[0].gross).toBe(83333);
+    expect(uiRun.items?.[0].netPay).toBe(83333);
+  });
+
   it("executes settings, rules, and compensation queries and mutations", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: { data: [] } } as any);
     vi.mocked(apiClient.put).mockResolvedValue({ data: { data: {} } } as any);

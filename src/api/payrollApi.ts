@@ -171,6 +171,20 @@ const toNameLabel = (val: any, fallback = "—"): string => {
   return fallback;
 };
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `preparedBy` is a user id on live runs and a user object on some legacy
+ * responses. Never surface a raw uuid in the UI.
+ */
+const toPreparedByLabel = (val: any): string => {
+  if (typeof val === "string" && UUID_PATTERN.test(val.trim())) {
+    return "Payroll Admin";
+  }
+  return toNameLabel(val, "Payroll Admin");
+};
+
 const maskAccount = (acct?: string): string => {
   if (!acct) return "";
   const trimmed = String(acct).trim();
@@ -300,17 +314,21 @@ export const toUiPayrollRun = (raw: any): UiPayrollRun => {
     return {
       ...mapped,
       employeeId: item?.employeeId ?? item?.employee?.id,
+      employeeNumber: item?.employeeNumber ?? undefined,
       deductions:
         mapped.totalDeductions ?? mapped.tax + mapped.pension + mapped.loan,
     };
   });
 
   const gross = toNumber(
-    r.gross ?? r.totalGross ?? r.grossPay ?? r.totalGrossPay,
+    r.gross ?? r.grossTotal ?? r.totalGross ?? r.grossPay ?? r.totalGrossPay,
   );
-  const net = toNumber(r.net ?? r.netPay ?? r.totalNet ?? r.totalNetPay);
+  const net = toNumber(
+    r.net ?? r.netTotal ?? r.netPay ?? r.totalNet ?? r.totalNetPay,
+  );
   const deductions =
-    toNumber(r.deductions ?? r.totalDeductions) || Math.max(0, gross - net);
+    toNumber(r.deductions ?? r.deductionTotal ?? r.totalDeductions) ||
+    Math.max(0, gross - net);
 
   return {
     id: String(r.id ?? ""),
@@ -330,9 +348,8 @@ export const toUiPayrollRun = (raw: any): UiPayrollRun => {
     deductions,
     net,
     status: toPayrollRunStatus(r.status),
-    preparedBy: toNameLabel(
+    preparedBy: toPreparedByLabel(
       r.preparedBy ?? r.createdByName ?? r.createdBy,
-      "Payroll Admin",
     ),
     paymentReference: r.paymentReference ?? undefined,
     paidAt: r.paidAt ?? undefined,

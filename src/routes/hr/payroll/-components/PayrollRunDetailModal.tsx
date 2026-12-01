@@ -51,9 +51,7 @@ export default function PayrollRunDetailModal({
     return <Modal ref={modalRef} title="Payroll Run" onClose={onClose} />;
   }
 
-  const detailedRun = detailQuery.data
-    ? toUiPayrollRun(detailQuery.data)
-    : run;
+  const detailedRun = detailQuery.data ? toUiPayrollRun(detailQuery.data) : run;
   const items = detailedRun.items ?? [];
 
   return (
@@ -153,7 +151,9 @@ export default function PayrollRunDetailModal({
                           {item.employee}
                         </div>
                         <div className="text-[10px] text-base-content/70">
-                          {item.role} · {item.department}
+                          {item.employeeNumber
+                            ? `${item.employeeNumber} · ${item.department}`
+                            : `${item.role} · ${item.department}`}
                         </div>
                       </td>
                       <td>{formatCurrency(item.gross)}</td>
