@@ -146,6 +146,59 @@ export function formatApplicationSource(
   return source.replaceAll("_", " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+export function findOfferForApplication(
+  offers: any[] | undefined,
+  applicationId: string,
+): { id: string; status?: string } | null {
+  if (!offers?.length || !applicationId) return null;
+
+  const matches = offers
+    .map((item) => {
+      const offerObj = item?.offer ?? item;
+      const appId =
+        offerObj?.applicationId ?? item?.applicationId ?? item?.application?.id;
+      const offerId = offerObj?.id ?? item?.id;
+      const status = String(
+        offerObj?.status ??
+          item?.status ??
+          offerObj?.decision ??
+          item?.decision ??
+          "",
+      )
+        .trim()
+        .toLowerCase();
+      const createdAt = offerObj?.createdAt ?? item?.createdAt ?? "";
+      return { offerId, appId, status, createdAt };
+    })
+    .filter((entry) => entry.offerId && entry.appId === applicationId);
+
+  if (matches.length === 0) return null;
+
+  matches.sort((a, b) => {
+    const aInactive = [
+      "declined",
+      "decline",
+      "expired",
+      "cancelled",
+      "rejected",
+    ].includes(a.status);
+    const bInactive = [
+      "declined",
+      "decline",
+      "expired",
+      "cancelled",
+      "rejected",
+    ].includes(b.status);
+    if (aInactive !== bInactive) return aInactive ? 1 : -1;
+    return String(b.createdAt).localeCompare(String(a.createdAt));
+  });
+
+  return {
+    id: String(matches[0].offerId),
+    status: matches[0].status || undefined,
+  };
+}
+
 export function toUiCandidate(raw: RecruitmentApplication): Candidate {
   const app = raw.application;
   const cand = raw.candidate;

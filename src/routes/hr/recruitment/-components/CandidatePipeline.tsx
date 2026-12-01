@@ -1,12 +1,17 @@
+import { useMemo, useState } from "react";
 import type { Candidate, PipelineStage } from "./types";
 import { PIPELINE_STAGES } from "./recruitmentData";
 import CustomTable, { type columnType } from "@/components/tables/CustomTable";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Loader2, Search } from "lucide-react";
 
 interface CandidatePipelineProps {
   candidates: Candidate[];
   onSelectCandidate: (candidate: Candidate) => void;
-  onAdvanceStage: (candidateId: string, nextStage: PipelineStage) => void;
+  onAdvanceStage: (
+    candidateId: string,
+    nextStage: PipelineStage,
+  ) => Promise<boolean> | void;
+  advancingCandidateId?: string | null;
 }
 
 const getNextStage = (currentStage: PipelineStage): PipelineStage | null => {
@@ -49,7 +54,21 @@ export default function CandidatePipeline({
   candidates,
   onSelectCandidate,
   onAdvanceStage,
+  advancingCandidateId,
 }: CandidatePipelineProps) {
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const filteredCandidates = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return candidates;
+    return candidates.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.role.toLowerCase().includes(q) ||
+        c.stage.toLowerCase().includes(q),
+    );
+  }, [candidates, searchTerm]);
+
   const columns: columnType<Candidate>[] = [
     {
       key: "name",
@@ -127,18 +146,45 @@ export default function CandidatePipeline({
         const nextStage = getNextStage(candidate.stage);
         if (!nextStage) return null;
 
+        const isAdvancing = advancingCandidateId === candidate.id;
+        const isDisabled = Boolean(advancingCandidateId);
+        const isOfferStep = nextStage === "Offer";
+        const isApproveOfferStep =
+          candidate.stage === "Offer" && nextStage === "Hired";
+
         return (
           <button
             type="button"
+            disabled={isDisabled}
             onClick={(e) => {
               e.stopPropagation();
-              onAdvanceStage(candidate.id, nextStage);
+              void onAdvanceStage(candidate.id, nextStage);
             }}
-            className="btn btn-ghost btn-sm text-base-content/80 hover:text-primary hover:bg-primary/10 rounded-lg px-2 py-1 flex items-center gap-1"
-            title={`Advance to ${nextStage}`}
+            className="btn btn-ghost btn-sm text-base-content/80 hover:text-primary hover:bg-primary/10 rounded-lg px-2 py-1 flex items-center gap-1 disabled:opacity-50"
+            title={
+              isOfferStep
+                ? "Create offer"
+                : isApproveOfferStep
+                  ? "Approve offer to move to Hired"
+                  : `Advance to ${nextStage}`
+            }
           >
-            <ChevronRight className="size-3" />
-            <span>Advance</span>
+            {isAdvancing ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <ChevronRight className="size-3" />
+            )}
+            <span>
+              {isAdvancing
+                ? isApproveOfferStep
+                  ? "Approving..."
+                  : "Advancing..."
+                : isOfferStep
+                  ? "Create offer"
+                  : isApproveOfferStep
+                    ? "Approve offer"
+                    : "Advance"}
+            </span>
           </button>
         );
       },
@@ -162,7 +208,10 @@ export default function CandidatePipeline({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-base-content/60" />
             <input
               type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search candidates..."
+              aria-label="Search candidates"
               className="input input-sm w-full pl-9 bg-base-200/80 border-base-300 rounded-lg"
             />
           </div>
@@ -170,7 +219,7 @@ export default function CandidatePipeline({
       </div>
 
       <CustomTable
-        data={candidates}
+        data={filteredCandidates}
         columns={columns}
         actions={[]}
         onRowClick={onSelectCandidate}

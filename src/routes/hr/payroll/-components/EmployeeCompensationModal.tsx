@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
 import LocalSelect from "@/components/inputs/LocalSelect";
 import { useEmployees } from "@/api/employeesApi";
@@ -6,6 +6,7 @@ import {
   useCreateCompensation,
   useEmployeeCompensations,
   type CompensationEntry,
+  type PayrollCompensation,
 } from "@/api/payrollApi";
 import { formatCurrency } from "./payrollData";
 import { extract_message } from "@/helpers/auth";
@@ -17,25 +18,45 @@ interface EmployeeCompensationModalProps {
   onClose: () => void;
 }
 
+const getTodayDate = () => new Date().toISOString().slice(0, 10);
+
+const normalizeEntries = (entries?: CompensationEntry[]): CompensationEntry[] =>
+  (entries ?? []).map((item) => ({
+    name: item.name ?? "",
+    amount: Number(item.amount) || 0,
+  }));
+
+export const getLatestCompensation = (
+  records: PayrollCompensation[],
+): PayrollCompensation | null => {
+  if (records.length === 0) return null;
+  return [...records].sort((a, b) => {
+    const effCmp = String(b.effectiveFrom ?? "").localeCompare(
+      String(a.effectiveFrom ?? ""),
+    );
+    if (effCmp !== 0) return effCmp;
+    return String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""));
+  })[0];
+};
+
 export default function EmployeeCompensationModal({
   isOpen,
   onClose,
 }: EmployeeCompensationModalProps) {
   const modalRef = useRef<ModalHandle>(null);
+  const prefilledKeyRef = useRef<string | null>(null);
   const employeesQuery = useEmployees();
   const employees = employeesQuery.data ?? [];
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
-  const [effectiveFrom, setEffectiveFrom] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [effectiveFrom, setEffectiveFrom] = useState(getTodayDate);
   const [basicSalary, setBasicSalary] = useState("");
   const [allowances, setAllowances] = useState<CompensationEntry[]>([]);
   const [bonuses, setBonuses] = useState<CompensationEntry[]>([]);
   const [deductions, setDeductions] = useState<CompensationEntry[]>([]);
 
   const compensationsQuery = useEmployeeCompensations(
-    selectedEmployeeId || undefined,
+    isOpen && selectedEmployeeId ? selectedEmployeeId : undefined,
   );
   const createCompensationMutation = useCreateCompensation();
 
@@ -44,6 +65,7 @@ export default function EmployeeCompensationModal({
       modalRef.current?.open();
     } else {
       modalRef.current?.close();
+      prefilledKeyRef.current = null;
     }
   }, [isOpen]);
 
@@ -52,6 +74,52 @@ export default function EmployeeCompensationModal({
       setSelectedEmployeeId(employees[0].id);
     }
   }, [employees, selectedEmployeeId]);
+
+  const history = compensationsQuery.data ?? [];
+  const latestCompensation = useMemo(
+    () => getLatestCompensation(history),
+    [history],
+  );
+
+  useEffect(() => {
+    if (!isOpen || !selectedEmployeeId || compensationsQuery.isPending) {
+      return;
+    }
+
+    const syncKey = `${selectedEmployeeId}:${latestCompensation?.id ?? "none"}:${latestCompensation?.createdAt ?? ""}`;
+    if (prefilledKeyRef.current === syncKey) {
+      return;
+    }
+    prefilledKeyRef.current = syncKey;
+
+    if (latestCompensation) {
+      setEffectiveFrom(
+        latestCompensation.effectiveFrom
+          ? String(latestCompensation.effectiveFrom).slice(0, 10)
+          : getTodayDate(),
+      );
+      setBasicSalary(
+        latestCompensation.basicSalary !== undefined &&
+          latestCompensation.basicSalary !== null
+          ? String(latestCompensation.basicSalary)
+          : "",
+      );
+      setAllowances(normalizeEntries(latestCompensation.allowances));
+      setBonuses(normalizeEntries(latestCompensation.bonuses));
+      setDeductions(normalizeEntries(latestCompensation.deductions));
+    } else {
+      setEffectiveFrom(getTodayDate());
+      setBasicSalary("");
+      setAllowances([]);
+      setBonuses([]);
+      setDeductions([]);
+    }
+  }, [
+    isOpen,
+    selectedEmployeeId,
+    compensationsQuery.isPending,
+    latestCompensation,
+  ]);
 
   const addLine = (
     setter: React.Dispatch<React.SetStateAction<CompensationEntry[]>>,
@@ -79,7 +147,10 @@ export default function EmployeeCompensationModal({
   const cleanEntries = (entries: CompensationEntry[]) =>
     entries
       .filter((e) => (e.name ?? "").trim().length > 0)
-      .map((e) => ({ name: (e.name ?? "").trim(), amount: Number(e.amount) || 0 }));
+      .map((e) => ({
+        name: (e.name ?? "").trim(),
+        amount: Number(e.amount) || 0,
+      }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,31 +160,27 @@ export default function EmployeeCompensationModal({
     }
 
     try {
-      await toast.promise(
-        createCompensationMutation.mutateAsync({
-          employeeId: selectedEmployeeId,
-          effectiveFrom,
-          basicSalary: Number(basicSalary) || 0,
-          allowances: cleanEntries(allowances),
-          bonuses: cleanEntries(bonuses),
-          deductions: cleanEntries(deductions),
-        }),
-        {
-          loading: "Saving compensation structure...",
-          success: "Employee compensation saved",
-          error: (err) => extract_message(err as never),
-        },
-      );
-      setBasicSalary("");
-      setAllowances([]);
-      setBonuses([]);
-      setDeductions([]);
+      await toast
+        .promise(
+          createCompensationMutation.mutateAsync({
+            employeeId: selectedEmployeeId,
+            effectiveFrom,
+            basicSalary: Number(basicSalary) || 0,
+            allowances: cleanEntries(allowances),
+            bonuses: cleanEntries(bonuses),
+            deductions: cleanEntries(deductions),
+          }),
+          {
+            loading: "Saving compensation structure...",
+            success: "Employee compensation saved",
+            error: (err) => extract_message(err as never),
+          },
+        )
+        .unwrap();
     } catch {
       // Handled by toast.promise
     }
   };
-
-  const history = compensationsQuery.data ?? [];
 
   const renderEntryGroup = (
     label: string,
@@ -180,8 +247,12 @@ export default function EmployeeCompensationModal({
             Employee
           </label>
           <LocalSelect
+            aria-label="Employee"
             value={selectedEmployeeId}
-            onChange={(e) => setSelectedEmployeeId(e.target.value)}
+            onChange={(e) => {
+              prefilledKeyRef.current = null;
+              setSelectedEmployeeId(e.target.value);
+            }}
           >
             {employees.length === 0 && <option value="">No employees</option>}
             {employees.map((emp) => {
@@ -253,6 +324,7 @@ export default function EmployeeCompensationModal({
                 Effective from <span className="text-error">*</span>
               </label>
               <input
+                aria-label="Effective from"
                 type="date"
                 value={effectiveFrom}
                 onChange={(e) => setEffectiveFrom(e.target.value)}
@@ -266,6 +338,7 @@ export default function EmployeeCompensationModal({
                 Basic salary <span className="text-error">*</span>
               </label>
               <input
+                aria-label="Basic salary"
                 type="number"
                 min={0}
                 step="any"
@@ -292,7 +365,9 @@ export default function EmployeeCompensationModal({
             </button>
             <button
               type="submit"
-              disabled={createCompensationMutation.isPending || !selectedEmployeeId}
+              disabled={
+                createCompensationMutation.isPending || !selectedEmployeeId
+              }
               className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-4"
             >
               {createCompensationMutation.isPending

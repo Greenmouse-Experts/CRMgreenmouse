@@ -18,7 +18,11 @@ interface CandidateDetailModalProps {
   candidate: Candidate | null;
   isOpen: boolean;
   onClose: () => void;
-  onUpdateStage: (candidateId: string, newStage: PipelineStage) => void;
+  onUpdateStage: (
+    candidateId: string,
+    newStage: PipelineStage,
+  ) => Promise<boolean> | void;
+  isUpdatingStage?: boolean;
 }
 
 export default function CandidateDetailModal({
@@ -26,6 +30,7 @@ export default function CandidateDetailModal({
   isOpen,
   onClose,
   onUpdateStage,
+  isUpdatingStage = false,
 }: CandidateDetailModalProps) {
   const modalRef = useRef<ModalHandle>(null);
   const [selectedStage, setSelectedStage] = useState<PipelineStage>(
@@ -36,7 +41,7 @@ export default function CandidateDetailModal({
     if (candidate) {
       setSelectedStage(candidate.stage);
     }
-  }, [candidate]);
+  }, [candidate?.id, candidate?.stage]);
 
   useEffect(() => {
     if (isOpen) {
@@ -50,10 +55,12 @@ export default function CandidateDetailModal({
 
   const sourceLabel = formatApplicationSource(candidate.source);
 
-  const handleStageChange = (newStage: PipelineStage) => {
-    setSelectedStage(newStage);
-    onUpdateStage(candidate.id, newStage);
-    toast.success(`Candidate moved to ${newStage}`);
+  const handleStageChange = async (newStage: PipelineStage) => {
+    if (newStage === candidate.stage || isUpdatingStage) return;
+    const updated = await onUpdateStage(candidate.id, newStage);
+    if (updated !== false) {
+      setSelectedStage(newStage);
+    }
   };
 
   return (
@@ -153,8 +160,9 @@ export default function CandidateDetailModal({
               <button
                 key={st}
                 type="button"
-                onClick={() => handleStageChange(st)}
-                className={`px-3 py-2 rounded-xl  font-semibold text-center transition-all ${
+                disabled={isUpdatingStage}
+                onClick={() => void handleStageChange(st)}
+                className={`px-3 py-2 rounded-xl font-semibold text-center transition-all disabled:opacity-60 ${
                   selectedStage === st
                     ? "bg-primary text-white shadow-xs"
                     : "bg-base-200 text-base-content/80 hover:bg-base-300"

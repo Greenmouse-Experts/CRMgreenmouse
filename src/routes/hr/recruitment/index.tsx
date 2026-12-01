@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import PageHeader from "@/components/Headers/PageHeader";
 import PageLoader from "@/components/layout/PageLoader";
 import {
   useArchiveVacancy,
   useCloseVacancy,
+  useCreateOffer,
   useCreateVacancy,
+  useDecideOffer,
   useDecideVacancy,
   usePublishVacancy,
   useRecruitmentApplications,
@@ -18,6 +20,7 @@ import {
   useUnpublishVacancy,
   useUpdateApplicationStage,
   useUpdateVacancy,
+  type CreateOfferPayload,
   type CreateVacancyPayload,
   type RecruitmentVacancy,
 } from "@/api/recruitmentApi";
@@ -29,13 +32,18 @@ import CandidatePipeline from "./-components/CandidatePipeline";
 import VacanciesTable from "./-components/VacanciesTable";
 import OfferConversionSection from "./-components/OfferConversionSection";
 import CreateVacancyModal from "./-components/CreateVacancyModal";
+import CreateOfferModal from "./-components/CreateOfferModal";
 import CandidateDetailModal from "./-components/CandidateDetailModal";
 import ShareVacancyModal from "./-components/ShareVacancyModal";
 import VacancyActionModal, {
   type VacancyLifecycleAction,
 } from "./-components/VacancyActionModal";
-import { toUiCandidate, toUiVacancy } from "./-components/mappers";
-import type { Candidate, PipelineStage, Vacancy } from "./-components/types";
+import {
+  findOfferForApplication,
+  toUiCandidate,
+  toUiVacancy,
+} from "./-components/mappers";
+import type { PipelineStage, Vacancy } from "./-components/types";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -68,26 +76,39 @@ function RouteComponent() {
   const closeVacancyMutation = useCloseVacancy();
   const archiveVacancyMutation = useArchiveVacancy();
   const updateStageMutation = useUpdateApplicationStage();
+  const createOfferMutation = useCreateOffer();
+  const decideOfferMutation = useDecideOffer();
 
-  // Local view state (optimistic updates; refreshed when queries invalidate)
-  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [isCreateVacancyOpen, setIsCreateVacancyOpen] = useState(false);
   const [editingVacancy, setEditingVacancy] =
     useState<RecruitmentVacancy | null>(null);
-  const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(
     null,
   );
+  const [offerTargetId, setOfferTargetId] = useState<string | null>(null);
+  const [approvingCandidateId, setApprovingCandidateId] = useState<
+    string | null
+  >(null);
   const [shareTarget, setShareTarget] = useState<Vacancy | null>(null);
   const [actionTarget, setActionTarget] = useState<{
     vacancy: Vacancy;
     action: VacancyLifecycleAction;
   } | null>(null);
 
-  useEffect(() => {
-    if (applicationsQuery.data) {
-      setCandidates(applicationsQuery.data.map(toUiCandidate));
-    }
-  }, [applicationsQuery.data]);
+  const candidates = useMemo(
+    () => (applicationsQuery.data ?? []).map(toUiCandidate),
+    [applicationsQuery.data],
+  );
+
+  const selectedCandidate = useMemo(
+    () => candidates.find((c) => c.id === selectedCandidateId) ?? null,
+    [candidates, selectedCandidateId],
+  );
+
+  const offerTarget = useMemo(
+    () => candidates.find((c) => c.id === offerTargetId) ?? null,
+    [candidates, offerTargetId],
+  );
 
   const nameLookup = useMemo(() => {
     const map: Record<string, string> = {};
@@ -132,32 +153,93 @@ function RouteComponent() {
             "Approver",
         }));
 
-  const handleAdvanceStage = (
+  const resolveOfferId = (candidateId: string): string | null => {
+    const matchedOffer = findOfferForApplication(offersQuery.data, candidateId);
+    if (matchedOffer?.id) return matchedOffer.id;
+
+    const rawApp = (applicationsQuery.data ?? []).find(
+      (item) => (item?.application?.id ?? item?.id) === candidateId,
+    );
+    const fallbackId =
+      rawApp?.offerId ?? rawApp?.application?.offerId ?? rawApp?.offer?.id;
+    return fallbackId ? String(fallbackId) : null;
+  };
+
+  const handleAdvanceStage = async (
     candidateId: string,
     nextStage: PipelineStage,
-  ) => {
-    setCandidates((prev) =>
-      prev.map((c) => (c.id === candidateId ? { ...c, stage: nextStage } : c)),
-    );
+  ): Promise<boolean> => {
+    if (nextStage === "Offer") {
+      setSelectedCandidateId(null);
+      setOfferTargetId(candidateId);
+      return false;
+    }
 
-    toast.promise(
-      updateStageMutation.mutateAsync({
-        id: candidateId,
-        stage: nextStage.toLowerCase() as "applied",
-      }),
-      {
-        loading: "Updating candidate stage...",
-        success: `Candidate advanced to ${nextStage}`,
-        error: (error) => extract_message(error),
-      },
-    );
+    if (nextStage === "Hired") {
+      const offerId = resolveOfferId(candidateId);
+      if (!offerId) {
+        toast.error("No offer found for this candidate", {
+          description: "Create an offer before approving to the final stage.",
+        });
+        return false;
+      }
+
+      setApprovingCandidateId(candidateId);
+      try {
+        await toast
+          .promise(
+            decideOfferMutation.mutateAsync({
+              id: offerId,
+              decision: "approve",
+            }),
+            {
+              loading: "Approving offer...",
+              success: "Offer approved and candidate moved to Hired",
+              error: (error) => extract_message(error),
+            },
+          )
+          .unwrap();
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setApprovingCandidateId(null);
+      }
+    }
+
+    try {
+      await toast
+        .promise(
+          updateStageMutation.mutateAsync({
+            id: candidateId,
+            stage: nextStage.toLowerCase() as "applied",
+          }),
+          {
+            loading: "Updating candidate stage...",
+            success: `Candidate advanced to ${nextStage}`,
+            error: (error) => extract_message(error),
+          },
+        )
+        .unwrap();
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const handleUpdateCandidateStage = (
     candidateId: string,
     newStage: PipelineStage,
-  ) => {
-    handleAdvanceStage(candidateId, newStage);
+  ) => handleAdvanceStage(candidateId, newStage);
+
+  const handleCreateOffer = async (payload: CreateOfferPayload) => {
+    return await toast
+      .promise(createOfferMutation.mutateAsync(payload), {
+        loading: "Creating employment offer...",
+        success: "Offer created and candidate moved to Offer stage",
+        error: (error) => extract_message(error),
+      })
+      .unwrap();
   };
 
   const handleCreateVacancy = async (payload: CreateVacancyPayload) => {
@@ -309,8 +391,17 @@ function RouteComponent() {
       >
         <CandidatePipeline
           candidates={candidates}
-          onSelectCandidate={(c) => setSelectedCandidate(c)}
+          onSelectCandidate={(c) => setSelectedCandidateId(c.id)}
           onAdvanceStage={handleAdvanceStage}
+          advancingCandidateId={
+            updateStageMutation.isPending
+              ? updateStageMutation.variables?.id
+              : createOfferMutation.isPending
+                ? createOfferMutation.variables?.applicationId
+                : decideOfferMutation.isPending
+                  ? approvingCandidateId
+                  : null
+          }
         />
       </PageLoader>
 
@@ -390,9 +481,22 @@ function RouteComponent() {
 
       <CandidateDetailModal
         candidate={selectedCandidate}
-        isOpen={!!selectedCandidate}
-        onClose={() => setSelectedCandidate(null)}
+        isOpen={Boolean(selectedCandidate)}
+        onClose={() => setSelectedCandidateId(null)}
         onUpdateStage={handleUpdateCandidateStage}
+        isUpdatingStage={
+          updateStageMutation.isPending ||
+          createOfferMutation.isPending ||
+          decideOfferMutation.isPending
+        }
+      />
+
+      <CreateOfferModal
+        candidate={offerTarget}
+        isOpen={Boolean(offerTarget)}
+        onClose={() => setOfferTargetId(null)}
+        onCreateOffer={handleCreateOffer}
+        isPending={createOfferMutation.isPending}
       />
 
       <ShareVacancyModal

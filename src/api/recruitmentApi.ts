@@ -229,8 +229,11 @@ export interface CreateInterviewPayload {
 export interface CreateOfferPayload {
   applicationId: string;
   salaryAmount: number;
+  salaryCurrency?: string;
+  salaryPeriod?: "hourly" | "weekly" | "monthly" | "annual" | string;
   startDate: string;
   expiresAt: string;
+  terms?: string;
   [key: string]: any;
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  findOfferForApplication,
   formatApplicationSource,
   formatVacancySalaryRange,
   mapBackendVacancyStatus,
@@ -125,5 +126,39 @@ describe("recruitment mappers", () => {
     expect(candidate.stage).toBe("Interview");
     expect(candidate.score).toBe(88);
     expect(candidate.role).toBe("Backend Engineer");
+  });
+
+  it("finds active offer by applicationId from flat or nested offer records", () => {
+    const offers = [
+      {
+        id: "offer-old",
+        applicationId: "app-1",
+        status: "declined",
+        createdAt: "2026-12-01T09:00:00Z",
+      },
+      {
+        offer: {
+          id: "offer-active",
+          status: "pending",
+          createdAt: "2026-12-01T10:00:00Z",
+        },
+        application: { id: "app-1" },
+      },
+      {
+        id: "offer-other",
+        applicationId: "app-2",
+        status: "pending",
+      },
+    ];
+
+    expect(findOfferForApplication(offers, "app-1")).toEqual({
+      id: "offer-active",
+      status: "pending",
+    });
+    expect(findOfferForApplication(offers, "app-2")).toEqual({
+      id: "offer-other",
+      status: "pending",
+    });
+    expect(findOfferForApplication(offers, "missing")).toBeNull();
   });
 });
