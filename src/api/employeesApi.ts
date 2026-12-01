@@ -630,15 +630,30 @@ export interface UpcomingMilestone {
   daysRemaining?: number;
 }
 
+export interface EmployeeRecentActivity {
+  id: string;
+  type?: string;
+  message?: string;
+  employee?: {
+    id?: string;
+    name?: string;
+  } | null;
+  actor?: {
+    id?: string;
+    name?: string | null;
+  } | null;
+  createdAt?: string;
+}
+
 export const useEmployeeRecentActivity = () =>
-  useQuery<any[]>({
+  useQuery<EmployeeRecentActivity[]>({
     queryKey: [...queryRoot, "recent-activity"],
     queryFn: async () => {
       const { data } = await apiClient.get<any>(
         "/employees/recent-activity",
         authConfig(),
       );
-      return unwrapList<any>(data, ["activities"]);
+      return unwrapList<EmployeeRecentActivity>(data, ["items", "activities"]);
     },
   });
 

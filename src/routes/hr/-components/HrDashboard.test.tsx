@@ -7,6 +7,7 @@ import HrDashboard from "./HrDashboard";
 const hrDashboardMock = vi.fn();
 const attendanceSummaryMock = vi.fn();
 const milestonesMock = vi.fn();
+const recentActivityMock = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
@@ -51,7 +52,7 @@ vi.mock("@/api/hrDashboardApi", () => ({
 vi.mock("@/api/employeesApi", () => ({
   useEmployees: () => ({ data: [], isLoading: false }),
   useUpcomingMilestones: () => milestonesMock(),
-  useEmployeeRecentActivity: () => ({ data: [], isLoading: false }),
+  useEmployeeRecentActivity: () => recentActivityMock(),
   useEmployeeOrganization: () => ({
     data: { departments: [] },
     isLoading: false,
@@ -91,6 +92,7 @@ describe("HrDashboard - /hr/dashboard and attendance summary integration", () =>
     vi.clearAllMocks();
     hrDashboardMock.mockReturnValue({ isLoading: false, data: undefined });
     milestonesMock.mockReturnValue({ isLoading: false, data: [] });
+    recentActivityMock.mockReturnValue({ isLoading: false, data: [] });
   });
 
   afterEach(() => {
@@ -284,5 +286,46 @@ describe("HrDashboard - /hr/dashboard and attendance summary integration", () =>
     expect(screen.getByText("JAMES GREEN")).toBeTruthy();
     expect(screen.getByText("JG")).toBeTruthy();
     expect(screen.getByText("Birthday Dec 15 · in 14 days")).toBeTruthy();
+  });
+
+  it("renders recent HR activity from the { items } payload shape", () => {
+    attendanceSummaryMock.mockReturnValue({
+      isLoading: false,
+      data: {
+        summary: {
+          attendanceRate: 0,
+          absences: 0,
+          expectedDays: 0,
+          attendedDays: 0,
+        },
+        dailyAttendance: [],
+        insights: [],
+      },
+    });
+    recentActivityMock.mockReturnValue({
+      isLoading: false,
+      data: [
+        {
+          id: "619914df-319c-4cbf-9a0f-74fd7668c3b8",
+          type: "employment.status_changed",
+          message: "JAMES GREEN moved to active",
+          employee: {
+            id: "665d86f1-92f8-4f0a-9d01-d57d835d379f",
+            name: "JAMES GREEN",
+          },
+          actor: {
+            id: "44186fee-6ac8-480b-8c30-0195adf20f81",
+            name: "DANIEL HR",
+          },
+          createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+        },
+      ],
+    });
+
+    renderDashboard();
+
+    expect(screen.getByText("JAMES GREEN moved to active")).toBeTruthy();
+    expect(screen.getByText("by DANIEL HR")).toBeTruthy();
+    expect(screen.getByText("2h ago")).toBeTruthy();
   });
 });
