@@ -28,7 +28,6 @@ interface ConvertFormValues {
   contractType: string;
   managerId: string;
   workLocation: string;
-  needsSystemAccount: boolean;
 }
 
 const getDefaultValues = (
@@ -40,7 +39,6 @@ const getDefaultValues = (
   contractType: HR_EMPLOYMENT_TYPES[0] ?? "Full-time",
   managerId: "",
   workLocation: defaultWorkLocation ?? "",
-  needsSystemAccount: true,
 });
 
 export default function ConvertToEmployeeModal({
@@ -88,7 +86,6 @@ export default function ConvertToEmployeeModal({
         ...(values.workLocation.trim()
           ? { workLocation: values.workLocation.trim() }
           : {}),
-        needsSystemAccount: values.needsSystemAccount,
       });
       reset(getDefaultValues(offer, defaultWorkLocation));
       onClose();
@@ -185,18 +182,6 @@ export default function ConvertToEmployeeModal({
               {...register("workLocation")}
             />
           </div>
-
-          <label className="flex items-center gap-2.5 rounded-xl border border-base-200 bg-base-200/30 px-3.5 py-2.5 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              className="checkbox checkbox-sm checkbox-primary"
-              disabled={busy}
-              {...register("needsSystemAccount")}
-            />
-            <span className="text-sm font-medium text-base-content">
-              Provision system user account
-            </span>
-          </label>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-base-200">
             <button

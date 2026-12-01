@@ -488,13 +488,6 @@ describe("CandidatePipeline & Offer Flow", () => {
     const locationInput = screen.getByPlaceholderText("e.g. Lagos, Remote");
     fireEvent.change(locationInput, { target: { value: "Abuja" } });
 
-    const checkbox = container.querySelector(
-      'input[type="checkbox"]',
-    ) as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
-    fireEvent.click(checkbox);
-    expect(checkbox.checked).toBe(false);
-
     const submitBtn = screen.getByRole("button", {
       name: /Convert to employee/i,
     });
@@ -507,7 +500,6 @@ describe("CandidatePipeline & Offer Flow", () => {
         contractType: "Contract",
         managerId: "emp-mgr-1",
         workLocation: "Abuja",
-        needsSystemAccount: false,
       });
     });
 

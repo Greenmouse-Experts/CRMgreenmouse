@@ -242,7 +242,6 @@ export interface ConvertToEmployeePayload {
   contractType: string;
   managerId?: string;
   workLocation?: string;
-  needsSystemAccount?: boolean;
   [key: string]: any;
 }
 
