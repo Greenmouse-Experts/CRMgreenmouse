@@ -30,7 +30,9 @@ import VacancyActionModal, {
   type VacancyLifecycleAction,
 } from "./-components/VacancyActionModal";
 import AddApplicationModal from "./-components/AddApplicationModal";
+import ShareVacancyModal from "./-components/ShareVacancyModal";
 import {
+  formatApplicationSource,
   formatVacancyDate,
   getVacancyStatusBadgeClass,
   toUiCandidate,
@@ -46,6 +48,7 @@ import {
   Calendar,
   CheckCircle2,
   Coins,
+  ExternalLink,
   EyeOff,
   FileText,
   Globe,
@@ -53,6 +56,7 @@ import {
   MapPin,
   Pencil,
   Send,
+  Share2,
   ShieldCheck,
   UserCheck,
   UserPlus,
@@ -86,6 +90,7 @@ function VacancyDetailPage() {
 
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isAddCandidateOpen, setIsAddCandidateOpen] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(
     null,
   );
@@ -311,6 +316,17 @@ function VacancyDetailPage() {
                     {vacancy.status}
                   </span>
 
+                  {isPublished && (
+                    <button
+                      type="button"
+                      onClick={() => setIsShareOpen(true)}
+                      className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl gap-1.5"
+                    >
+                      <Share2 className="size-3.5" />
+                      <span>Share link</span>
+                    </button>
+                  )}
+
                   {canEdit && (
                     <button
                       type="button"
@@ -412,8 +428,9 @@ function VacancyDetailPage() {
                       </p>
                       <p className="text-amber-900/80">
                         Assigned approver:{" "}
-                        <strong>{vacancy.approver || "Pending"}</strong>. Approve
-                        this requisition before publishing to candidates.
+                        <strong>{vacancy.approver || "Pending"}</strong>.
+                        Approve this requisition before publishing to
+                        candidates.
                       </p>
                     </div>
                   </div>
@@ -449,7 +466,9 @@ function VacancyDetailPage() {
                 />
                 <StatCard
                   title="Applicants"
-                  value={String(Math.max(vacancy.applicants, applicants.length))}
+                  value={String(
+                    Math.max(vacancy.applicants, applicants.length),
+                  )}
                   desc="Total candidates"
                   icon={<Users className="size-5" />}
                   variant="info"
@@ -464,7 +483,11 @@ function VacancyDetailPage() {
                 <StatCard
                   title="Compensation"
                   value={vacancy.budget || "Not specified"}
-                  desc={vacancy.salaryPeriod ? `${vacancy.salaryPeriod} range` : "Salary band"}
+                  desc={
+                    vacancy.salaryPeriod
+                      ? `${vacancy.salaryPeriod} range`
+                      : "Salary band"
+                  }
                   icon={<Coins className="size-5" />}
                   variant="success"
                 />
@@ -528,32 +551,54 @@ function VacancyDetailPage() {
                       </div>
                     ) : (
                       <div className="divide-y divide-base-200">
-                        {applicants.map((candidate) => (
-                          <div
-                            key={candidate.id}
-                            onClick={() => setSelectedCandidate(candidate)}
-                            className="flex flex-wrap items-center justify-between gap-3 py-3 px-2 rounded-lg hover:bg-base-200/40 cursor-pointer transition-colors"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-semibold text-base-content truncate">
-                                {candidate.name}
-                              </p>
-                              <p className="text-xs text-base-content/75 truncate">
-                                {[candidate.email, candidate.phone]
-                                  .filter(Boolean)
-                                  .join(" · ") || "No contact info"}
-                              </p>
+                        {applicants.map((candidate) => {
+                          const sourceLabel = formatApplicationSource(
+                            candidate.source,
+                          );
+                          return (
+                            <div
+                              key={candidate.id}
+                              onClick={() => setSelectedCandidate(candidate)}
+                              className="flex flex-wrap items-center justify-between gap-3 py-3 px-2 rounded-lg hover:bg-base-200/40 cursor-pointer transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-base-content truncate capitalize">
+                                  {candidate.name}
+                                </p>
+                                <p className="text-xs text-base-content/75 truncate">
+                                  {[candidate.email, candidate.phone]
+                                    .filter(Boolean)
+                                    .join(" · ") || "No contact info"}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {sourceLabel && (
+                                  <span className="badge badge-sm badge-ghost">
+                                    {sourceLabel}
+                                  </span>
+                                )}
+                                {candidate.resumeUrl && (
+                                  <a
+                                    href={candidate.resumeUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="btn btn-xs btn-ghost rounded-lg gap-1 text-primary"
+                                  >
+                                    <span>Resume</span>
+                                    <ExternalLink className="size-3" />
+                                  </a>
+                                )}
+                                <span className="badge badge-sm badge-primary font-semibold">
+                                  {candidate.stage}
+                                </span>
+                                <span className="text-xs text-base-content/70">
+                                  {formatVacancyDate(candidate.appliedDate)}
+                                </span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <span className="badge badge-sm badge-primary font-semibold">
-                                {candidate.stage}
-                              </span>
-                              <span className="text-xs text-base-content/70">
-                                {formatVacancyDate(candidate.appliedDate)}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </section>
@@ -603,7 +648,9 @@ function VacancyDetailPage() {
                         </dd>
                       </div>
                       <div className="flex items-start justify-between gap-2">
-                        <dt className="text-base-content/70">Reason for hire</dt>
+                        <dt className="text-base-content/70">
+                          Reason for hire
+                        </dt>
                         <dd className="font-semibold text-right">
                           {vacancy.reason || "—"}
                         </dd>
@@ -721,6 +768,13 @@ function VacancyDetailPage() {
                 isOpen={Boolean(selectedCandidate)}
                 onClose={() => setSelectedCandidate(null)}
                 onUpdateStage={handleUpdateCandidateStage}
+              />
+
+              <ShareVacancyModal
+                vacancyId={vacancy.id}
+                vacancyTitle={vacancy.title}
+                isOpen={isShareOpen}
+                onClose={() => setIsShareOpen(false)}
               />
             </div>
           );

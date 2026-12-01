@@ -88,7 +88,6 @@ import { Route as HrStaffsIdRouteImport } from './routes/hr/staffs/$id'
 import { Route as HrReportsSlugRouteImport } from './routes/hr/reports/$slug'
 import { Route as HrRecruitmentIdRouteImport } from './routes/hr/recruitment/$id'
 import { Route as HrOnboardingEmployeeIdRouteImport } from './routes/hr/onboarding/$employeeId'
-import { Route as CareersSlugIdRouteImport } from './routes/careers.$slug.$id'
 import { Route as AuthForgotPasswordNewPasswordRouteImport } from './routes/auth/forgot-password/new-password'
 import { Route as TenantUsersRolesIndexRouteImport } from './routes/tenant/users/roles/index'
 import { Route as TenantUsersAddIndexRouteImport } from './routes/tenant/users/add/index'
@@ -138,7 +137,7 @@ import { Route as AdminAccountsQuotesIndexRouteImport } from './routes/admin/acc
 import { Route as AdminAccountsIncomeExpensesIndexRouteImport } from './routes/admin/accounts/income-expenses/index'
 import { Route as AdminAccountsAnalysisIndexRouteImport } from './routes/admin/accounts/analysis/index'
 import { Route as AdminAccountsInvoicesIndexRouteImport } from './routes/admin/accounts/Invoices/index'
-import { Route as HomeCareersSlugIdRouteImport } from './routes/home/careers/$slug.$id'
+import { Route as CareersSlugJobsIdRouteImport } from './routes/careers.$slug.jobs.$id'
 import { Route as TenantUsersDetailsIdIndexRouteImport } from './routes/tenant/users/details/$id/index'
 import { Route as TenantProductsServiceCategoriesIndexRouteImport } from './routes/tenant/products/service/categories/index'
 import { Route as TenantProductsServiceAddIndexRouteImport } from './routes/tenant/products/service/add/index'
@@ -156,6 +155,7 @@ import { Route as AdminAccountsInvoicesAddIndexRouteImport } from './routes/admi
 import { Route as AdminAccountsInvoicesIdIndexRouteImport } from './routes/admin/accounts/Invoices/$id/index'
 import { Route as TenantAccountsQuotesIdEditRouteImport } from './routes/tenant/accounts/quotes/$id/edit'
 import { Route as TenantAccountsInvoicesIdEditRouteImport } from './routes/tenant/accounts/Invoices/$id/edit'
+import { Route as HomeCareersSlugJobsIdRouteImport } from './routes/home/careers/$slug.jobs.$id'
 import { Route as TenantContactsCompaniesDetailsIdIndexRouteImport } from './routes/tenant/contacts/companies/details/$id/index'
 import { Route as AdminContactsCompaniesDetailsIdIndexRouteImport } from './routes/admin/contacts/companies/details/$id/index'
 
@@ -555,11 +555,6 @@ const HrOnboardingEmployeeIdRoute = HrOnboardingEmployeeIdRouteImport.update({
   path: '/onboarding/$employeeId',
   getParentRoute: () => HrRouteRoute,
 } as any)
-const CareersSlugIdRoute = CareersSlugIdRouteImport.update({
-  id: '/careers/$slug/$id',
-  path: '/careers/$slug/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthForgotPasswordNewPasswordRoute =
   AuthForgotPasswordNewPasswordRouteImport.update({
     id: '/auth/forgot-password/new-password',
@@ -839,9 +834,9 @@ const AdminAccountsInvoicesIndexRoute =
     path: '/accounts/Invoices/',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const HomeCareersSlugIdRoute = HomeCareersSlugIdRouteImport.update({
-  id: '/home/careers/$slug/$id',
-  path: '/home/careers/$slug/$id',
+const CareersSlugJobsIdRoute = CareersSlugJobsIdRouteImport.update({
+  id: '/careers/$slug/jobs/$id',
+  path: '/careers/$slug/jobs/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TenantUsersDetailsIdIndexRoute =
@@ -946,6 +941,11 @@ const TenantAccountsInvoicesIdEditRoute =
     path: '/accounts/Invoices/$id/edit',
     getParentRoute: () => TenantRouteRoute,
   } as any)
+const HomeCareersSlugJobsIdRoute = HomeCareersSlugJobsIdRouteImport.update({
+  id: '/home/careers/$slug/jobs/$id',
+  path: '/home/careers/$slug/jobs/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TenantContactsCompaniesDetailsIdIndexRoute =
   TenantContactsCompaniesDetailsIdIndexRouteImport.update({
     id: '/contacts/companies/details/$id/',
@@ -980,7 +980,6 @@ export interface FileRoutesByFullPath {
   '/tenant/': typeof TenantIndexRoute
   '/test/': typeof TestIndexRoute
   '/auth/forgot-password/new-password': typeof AuthForgotPasswordNewPasswordRoute
-  '/careers/$slug/$id': typeof CareersSlugIdRoute
   '/hr/onboarding/$employeeId': typeof HrOnboardingEmployeeIdRoute
   '/hr/recruitment/$id': typeof HrRecruitmentIdRoute
   '/hr/reports/$slug': typeof HrReportsSlugRoute
@@ -1041,7 +1040,7 @@ export interface FileRoutesByFullPath {
   '/tenant/support': typeof TenantSupportIndexRoute
   '/tenant/transactions': typeof TenantTransactionsIndexRoute
   '/tenant/users': typeof TenantUsersIndexRoute
-  '/home/careers/$slug/$id': typeof HomeCareersSlugIdRoute
+  '/careers/$slug/jobs/$id': typeof CareersSlugJobsIdRoute
   '/admin/accounts/Invoices': typeof AdminAccountsInvoicesIndexRoute
   '/admin/accounts/analysis': typeof AdminAccountsAnalysisIndexRoute
   '/admin/accounts/income-expenses': typeof AdminAccountsIncomeExpensesIndexRoute
@@ -1090,6 +1089,7 @@ export interface FileRoutesByFullPath {
   '/tenant/support/$id': typeof TenantSupportIdIndexRoute
   '/tenant/users/add': typeof TenantUsersAddIndexRoute
   '/tenant/users/roles': typeof TenantUsersRolesIndexRoute
+  '/home/careers/$slug/jobs/$id': typeof HomeCareersSlugJobsIdRoute
   '/tenant/accounts/Invoices/$id/edit': typeof TenantAccountsInvoicesIdEditRoute
   '/tenant/accounts/quotes/$id/edit': typeof TenantAccountsQuotesIdEditRoute
   '/admin/accounts/Invoices/$id': typeof AdminAccountsInvoicesIdIndexRoute
@@ -1120,7 +1120,6 @@ export interface FileRoutesByTo {
   '/tenant': typeof TenantIndexRoute
   '/test': typeof TestIndexRoute
   '/auth/forgot-password/new-password': typeof AuthForgotPasswordNewPasswordRoute
-  '/careers/$slug/$id': typeof CareersSlugIdRoute
   '/hr/onboarding/$employeeId': typeof HrOnboardingEmployeeIdRoute
   '/hr/recruitment/$id': typeof HrRecruitmentIdRoute
   '/hr/reports/$slug': typeof HrReportsSlugRoute
@@ -1181,7 +1180,7 @@ export interface FileRoutesByTo {
   '/tenant/support': typeof TenantSupportIndexRoute
   '/tenant/transactions': typeof TenantTransactionsIndexRoute
   '/tenant/users': typeof TenantUsersIndexRoute
-  '/home/careers/$slug/$id': typeof HomeCareersSlugIdRoute
+  '/careers/$slug/jobs/$id': typeof CareersSlugJobsIdRoute
   '/admin/accounts/Invoices': typeof AdminAccountsInvoicesIndexRoute
   '/admin/accounts/analysis': typeof AdminAccountsAnalysisIndexRoute
   '/admin/accounts/income-expenses': typeof AdminAccountsIncomeExpensesIndexRoute
@@ -1230,6 +1229,7 @@ export interface FileRoutesByTo {
   '/tenant/support/$id': typeof TenantSupportIdIndexRoute
   '/tenant/users/add': typeof TenantUsersAddIndexRoute
   '/tenant/users/roles': typeof TenantUsersRolesIndexRoute
+  '/home/careers/$slug/jobs/$id': typeof HomeCareersSlugJobsIdRoute
   '/tenant/accounts/Invoices/$id/edit': typeof TenantAccountsInvoicesIdEditRoute
   '/tenant/accounts/quotes/$id/edit': typeof TenantAccountsQuotesIdEditRoute
   '/admin/accounts/Invoices/$id': typeof AdminAccountsInvoicesIdIndexRoute
@@ -1272,7 +1272,6 @@ export interface FileRoutesById {
   '/tenant/': typeof TenantIndexRoute
   '/test/': typeof TestIndexRoute
   '/auth/forgot-password/new-password': typeof AuthForgotPasswordNewPasswordRoute
-  '/careers/$slug/$id': typeof CareersSlugIdRoute
   '/hr/onboarding/$employeeId': typeof HrOnboardingEmployeeIdRoute
   '/hr/recruitment/$id': typeof HrRecruitmentIdRoute
   '/hr/reports/$slug': typeof HrReportsSlugRoute
@@ -1333,7 +1332,7 @@ export interface FileRoutesById {
   '/tenant/support/': typeof TenantSupportIndexRoute
   '/tenant/transactions/': typeof TenantTransactionsIndexRoute
   '/tenant/users/': typeof TenantUsersIndexRoute
-  '/home/careers/$slug/$id': typeof HomeCareersSlugIdRoute
+  '/careers/$slug/jobs/$id': typeof CareersSlugJobsIdRoute
   '/admin/accounts/Invoices/': typeof AdminAccountsInvoicesIndexRoute
   '/admin/accounts/analysis/': typeof AdminAccountsAnalysisIndexRoute
   '/admin/accounts/income-expenses/': typeof AdminAccountsIncomeExpensesIndexRoute
@@ -1382,6 +1381,7 @@ export interface FileRoutesById {
   '/tenant/support/$id/': typeof TenantSupportIdIndexRoute
   '/tenant/users/add/': typeof TenantUsersAddIndexRoute
   '/tenant/users/roles/': typeof TenantUsersRolesIndexRoute
+  '/home/careers/$slug/jobs/$id': typeof HomeCareersSlugJobsIdRoute
   '/tenant/accounts/Invoices/$id/edit': typeof TenantAccountsInvoicesIdEditRoute
   '/tenant/accounts/quotes/$id/edit': typeof TenantAccountsQuotesIdEditRoute
   '/admin/accounts/Invoices/$id/': typeof AdminAccountsInvoicesIdIndexRoute
@@ -1425,7 +1425,6 @@ export interface FileRouteTypes {
     | '/tenant/'
     | '/test/'
     | '/auth/forgot-password/new-password'
-    | '/careers/$slug/$id'
     | '/hr/onboarding/$employeeId'
     | '/hr/recruitment/$id'
     | '/hr/reports/$slug'
@@ -1486,7 +1485,7 @@ export interface FileRouteTypes {
     | '/tenant/support'
     | '/tenant/transactions'
     | '/tenant/users'
-    | '/home/careers/$slug/$id'
+    | '/careers/$slug/jobs/$id'
     | '/admin/accounts/Invoices'
     | '/admin/accounts/analysis'
     | '/admin/accounts/income-expenses'
@@ -1535,6 +1534,7 @@ export interface FileRouteTypes {
     | '/tenant/support/$id'
     | '/tenant/users/add'
     | '/tenant/users/roles'
+    | '/home/careers/$slug/jobs/$id'
     | '/tenant/accounts/Invoices/$id/edit'
     | '/tenant/accounts/quotes/$id/edit'
     | '/admin/accounts/Invoices/$id'
@@ -1565,7 +1565,6 @@ export interface FileRouteTypes {
     | '/tenant'
     | '/test'
     | '/auth/forgot-password/new-password'
-    | '/careers/$slug/$id'
     | '/hr/onboarding/$employeeId'
     | '/hr/recruitment/$id'
     | '/hr/reports/$slug'
@@ -1626,7 +1625,7 @@ export interface FileRouteTypes {
     | '/tenant/support'
     | '/tenant/transactions'
     | '/tenant/users'
-    | '/home/careers/$slug/$id'
+    | '/careers/$slug/jobs/$id'
     | '/admin/accounts/Invoices'
     | '/admin/accounts/analysis'
     | '/admin/accounts/income-expenses'
@@ -1675,6 +1674,7 @@ export interface FileRouteTypes {
     | '/tenant/support/$id'
     | '/tenant/users/add'
     | '/tenant/users/roles'
+    | '/home/careers/$slug/jobs/$id'
     | '/tenant/accounts/Invoices/$id/edit'
     | '/tenant/accounts/quotes/$id/edit'
     | '/admin/accounts/Invoices/$id'
@@ -1716,7 +1716,6 @@ export interface FileRouteTypes {
     | '/tenant/'
     | '/test/'
     | '/auth/forgot-password/new-password'
-    | '/careers/$slug/$id'
     | '/hr/onboarding/$employeeId'
     | '/hr/recruitment/$id'
     | '/hr/reports/$slug'
@@ -1777,7 +1776,7 @@ export interface FileRouteTypes {
     | '/tenant/support/'
     | '/tenant/transactions/'
     | '/tenant/users/'
-    | '/home/careers/$slug/$id'
+    | '/careers/$slug/jobs/$id'
     | '/admin/accounts/Invoices/'
     | '/admin/accounts/analysis/'
     | '/admin/accounts/income-expenses/'
@@ -1826,6 +1825,7 @@ export interface FileRouteTypes {
     | '/tenant/support/$id/'
     | '/tenant/users/add/'
     | '/tenant/users/roles/'
+    | '/home/careers/$slug/jobs/$id'
     | '/tenant/accounts/Invoices/$id/edit'
     | '/tenant/accounts/quotes/$id/edit'
     | '/admin/accounts/Invoices/$id/'
@@ -1858,7 +1858,6 @@ export interface RootRouteChildren {
   AuthVerifyRouteRoute: typeof AuthVerifyRouteRouteWithChildren
   HomeIndexRoute: typeof HomeIndexRoute
   AuthForgotPasswordNewPasswordRoute: typeof AuthForgotPasswordNewPasswordRoute
-  CareersSlugIdRoute: typeof CareersSlugIdRoute
   AuthAdminIndexRoute: typeof AuthAdminIndexRoute
   AuthForgotPasswordIndexRoute: typeof AuthForgotPasswordIndexRoute
   AuthLoginIndexRoute: typeof AuthLoginIndexRoute
@@ -1867,7 +1866,8 @@ export interface RootRouteChildren {
   HomeFaqIndexRoute: typeof HomeFaqIndexRoute
   HomeProductsIndexRoute: typeof HomeProductsIndexRoute
   HomeVacanyIndexRoute: typeof HomeVacanyIndexRoute
-  HomeCareersSlugIdRoute: typeof HomeCareersSlugIdRoute
+  CareersSlugJobsIdRoute: typeof CareersSlugJobsIdRoute
+  HomeCareersSlugJobsIdRoute: typeof HomeCareersSlugJobsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2425,13 +2425,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HrOnboardingEmployeeIdRouteImport
       parentRoute: typeof HrRouteRoute
     }
-    '/careers/$slug/$id': {
-      id: '/careers/$slug/$id'
-      path: '/careers/$slug/$id'
-      fullPath: '/careers/$slug/$id'
-      preLoaderRoute: typeof CareersSlugIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/auth/forgot-password/new-password': {
       id: '/auth/forgot-password/new-password'
       path: '/auth/forgot-password/new-password'
@@ -2775,11 +2768,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAccountsInvoicesIndexRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/home/careers/$slug/$id': {
-      id: '/home/careers/$slug/$id'
-      path: '/home/careers/$slug/$id'
-      fullPath: '/home/careers/$slug/$id'
-      preLoaderRoute: typeof HomeCareersSlugIdRouteImport
+    '/careers/$slug/jobs/$id': {
+      id: '/careers/$slug/jobs/$id'
+      path: '/careers/$slug/jobs/$id'
+      fullPath: '/careers/$slug/jobs/$id'
+      preLoaderRoute: typeof CareersSlugJobsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tenant/users/details/$id/': {
@@ -2900,6 +2893,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/tenant/accounts/Invoices/$id/edit'
       preLoaderRoute: typeof TenantAccountsInvoicesIdEditRouteImport
       parentRoute: typeof TenantRouteRoute
+    }
+    '/home/careers/$slug/jobs/$id': {
+      id: '/home/careers/$slug/jobs/$id'
+      path: '/home/careers/$slug/jobs/$id'
+      fullPath: '/home/careers/$slug/jobs/$id'
+      preLoaderRoute: typeof HomeCareersSlugJobsIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/tenant/contacts/companies/details/$id/': {
       id: '/tenant/contacts/companies/details/$id/'
@@ -3297,7 +3297,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthVerifyRouteRoute: AuthVerifyRouteRouteWithChildren,
   HomeIndexRoute: HomeIndexRoute,
   AuthForgotPasswordNewPasswordRoute: AuthForgotPasswordNewPasswordRoute,
-  CareersSlugIdRoute: CareersSlugIdRoute,
   AuthAdminIndexRoute: AuthAdminIndexRoute,
   AuthForgotPasswordIndexRoute: AuthForgotPasswordIndexRoute,
   AuthLoginIndexRoute: AuthLoginIndexRoute,
@@ -3306,7 +3305,8 @@ const rootRouteChildren: RootRouteChildren = {
   HomeFaqIndexRoute: HomeFaqIndexRoute,
   HomeProductsIndexRoute: HomeProductsIndexRoute,
   HomeVacanyIndexRoute: HomeVacanyIndexRoute,
-  HomeCareersSlugIdRoute: HomeCareersSlugIdRoute,
+  CareersSlugJobsIdRoute: CareersSlugJobsIdRoute,
+  HomeCareersSlugJobsIdRoute: HomeCareersSlugJobsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

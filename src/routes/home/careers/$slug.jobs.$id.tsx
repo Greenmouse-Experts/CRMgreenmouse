@@ -13,7 +13,7 @@ import {
   vacancyTitle,
 } from "../-components/careers/careersUtils";
 
-export const Route = createFileRoute("/home/careers/$slug/$id")({
+export const Route = createFileRoute("/home/careers/$slug/jobs/$id")({
   component: RouteComponent,
 });
 

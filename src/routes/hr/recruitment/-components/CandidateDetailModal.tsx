@@ -2,8 +2,17 @@ import { useState, useRef, useEffect } from "react";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
 import { PIPELINE_STAGES } from "./recruitmentData";
 import type { Candidate, PipelineStage } from "./types";
+import { formatApplicationSource, formatVacancyDate } from "./mappers";
 import { toast } from "sonner";
-import { Mail, Phone, Calendar, Award, Send } from "lucide-react";
+import {
+  Mail,
+  Phone,
+  Calendar,
+  Award,
+  Send,
+  ExternalLink,
+  Globe,
+} from "lucide-react";
 
 interface CandidateDetailModalProps {
   candidate: Candidate | null;
@@ -39,6 +48,8 @@ export default function CandidateDetailModal({
 
   if (!candidate) return null;
 
+  const sourceLabel = formatApplicationSource(candidate.source);
+
   const handleStageChange = (newStage: PipelineStage) => {
     setSelectedStage(newStage);
     onUpdateStage(candidate.id, newStage);
@@ -58,22 +69,30 @@ export default function CandidateDetailModal({
           <div className="size-14 rounded-full bg-primary/20 text-primary font-bold text-lg flex items-center justify-center shrink-0">
             {candidate.name
               .split(" ")
+              .filter(Boolean)
               .map((n) => n[0])
               .join("")
-              .slice(0, 2)}
+              .slice(0, 2)
+              .toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-lg font-bold text-base-content truncate">
+            <h3 className="text-lg font-bold text-base-content truncate capitalize">
               {candidate.name}
             </h3>
             <p className=" text-base-content/80 mt-0.5">{candidate.role}</p>
-            <div className="flex items-center gap-2 mt-2">
+            <div className="flex flex-wrap items-center gap-2 mt-2">
               <span className="badge badge-sm badge-primary font-semibold">
                 {candidate.stage}
               </span>
               <span className="badge badge-sm badge-ghost font-mono">
                 Score: {candidate.score}/100
               </span>
+              {sourceLabel && (
+                <span className="badge badge-sm badge-outline gap-1">
+                  <Globe className="size-3" />
+                  {sourceLabel}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -81,22 +100,48 @@ export default function CandidateDetailModal({
         {/* Contact & Meta */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-base-200/30 p-3.5 rounded-xl border border-base-200">
           <div className="flex items-center gap-2 text-base-content/80">
-            <Mail className="size-4 text-base-content/80" />
+            <Mail className="size-4 shrink-0 text-base-content/80" />
             <span className="truncate">{candidate.email || "No email"}</span>
           </div>
           <div className="flex items-center gap-2 text-base-content/80">
-            <Phone className="size-4 text-base-content/80" />
+            <Phone className="size-4 shrink-0 text-base-content/80" />
             <span>{candidate.phone || "No phone"}</span>
           </div>
           <div className="flex items-center gap-2 text-base-content/80">
-            <Calendar className="size-4 text-base-content/80" />
-            <span>Applied: {candidate.appliedDate || "Recent"}</span>
+            <Calendar className="size-4 shrink-0 text-base-content/80" />
+            <span>
+              Applied:{" "}
+              {candidate.appliedDate
+                ? formatVacancyDate(candidate.appliedDate)
+                : "Recent"}
+            </span>
           </div>
           <div className="flex items-center gap-2 text-base-content/80">
-            <Award className="size-4 text-base-content/80" />
-            <span>{candidate.experience || "Experience provided"}</span>
+            <Award className="size-4 shrink-0 text-base-content/80" />
+            {candidate.resumeUrl ? (
+              <a
+                href={candidate.resumeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link link-primary inline-flex items-center gap-1 truncate"
+              >
+                <span>View Resume</span>
+                <ExternalLink className="size-3.5 shrink-0" />
+              </a>
+            ) : (
+              <span>{candidate.experience || "No resume attached"}</span>
+            )}
           </div>
         </div>
+
+        {candidate.notes && (
+          <div className="rounded-xl border border-base-200 bg-base-200/20 p-3.5 text-sm text-base-content/80">
+            <p className="text-xs font-semibold uppercase tracking-wider text-base-content/60 mb-1">
+              Notes
+            </p>
+            <p>{candidate.notes}</p>
+          </div>
+        )}
 
         {/* Pipeline Stage Movement */}
         <div>

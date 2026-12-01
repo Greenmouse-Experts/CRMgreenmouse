@@ -2,12 +2,7 @@ import type {
   RecruitmentApplication,
   RecruitmentVacancy,
 } from "@/api/recruitmentApi";
-import type {
-  Candidate,
-  PipelineStage,
-  Vacancy,
-  VacancyStatus,
-} from "./types";
+import type { Candidate, PipelineStage, Vacancy, VacancyStatus } from "./types";
 
 const STATUS_MAP: Record<string, VacancyStatus> = {
   draft: "Draft",
@@ -62,8 +57,10 @@ export function formatVacancySalaryRange({
   salaryCurrency?: string | null;
   salaryPeriod?: string | null;
 }): string {
-  const hasMin = typeof salaryMinimum === "number" && Number.isFinite(salaryMinimum);
-  const hasMax = typeof salaryMaximum === "number" && Number.isFinite(salaryMaximum);
+  const hasMin =
+    typeof salaryMinimum === "number" && Number.isFinite(salaryMinimum);
+  const hasMax =
+    typeof salaryMaximum === "number" && Number.isFinite(salaryMaximum);
   if (!hasMin && !hasMax) return "Not specified";
 
   const currency = (salaryCurrency || "NGN").toUpperCase();
@@ -118,11 +115,11 @@ export function toUiVacancy(
       (salaryBudget !== "Not specified" ? salaryBudget : undefined),
     desc: raw.jobDescription,
     manager: raw.hiringManagerId
-      ? nameLookup?.[raw.hiringManagerId] ?? raw.hiringManagerId
+      ? (nameLookup?.[raw.hiringManagerId] ?? raw.hiringManagerId)
       : undefined,
     hiringManagerId: raw.hiringManagerId,
     approver: raw.approverId
-      ? nameLookup?.[raw.approverId] ?? raw.approverId
+      ? (nameLookup?.[raw.approverId] ?? raw.approverId)
       : undefined,
     approverId: raw.approverId,
     channels: raw.publishingChannel ?? undefined,
@@ -142,27 +139,45 @@ export function toUiVacancy(
   };
 }
 
+export function formatApplicationSource(
+  source?: string | null,
+): string | undefined {
+  if (!source) return undefined;
+  return source.replaceAll("_", " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export function toUiCandidate(raw: RecruitmentApplication): Candidate {
+  const app = raw.application;
+  const cand = raw.candidate;
+
   const stageKey = (
+    app?.stage ??
+    app?.applicationStage ??
     raw.stage ??
     raw.applicationStage ??
     "applied"
   ).toLowerCase();
+
+  const fullName =
+    cand?.name ||
+    [cand?.firstName, cand?.lastName].filter(Boolean).join(" ").trim() ||
+    raw.name ||
+    [raw.firstName, raw.lastName].filter(Boolean).join(" ").trim() ||
+    "Candidate";
+
   return {
-    id: raw.id,
-    name:
-      raw.name ||
-      [raw.firstName, raw.lastName].filter(Boolean).join(" ") ||
-      "Candidate",
-    role: raw.vacancyTitle ?? raw.jobTitle ?? "Applicant",
+    id: app?.id ?? raw.id ?? cand?.id ?? "",
+    name: fullName,
+    role: raw.vacancyTitle ?? raw.jobTitle ?? app?.vacancyTitle ?? "Applicant",
     stage: STAGE_MAP[stageKey] ?? "Applied",
-    score: raw.score ?? 0,
-    email: raw.email,
-    phone: raw.phone,
-    appliedDate: raw.appliedAt ?? raw.createdAt,
-    notes: raw.notes,
-    resumeUrl: raw.resumeUrl,
-    source: raw.source,
+    score: app?.score ?? raw.score ?? 0,
+    email: cand?.email ?? raw.email ?? undefined,
+    phone: cand?.phone ?? raw.phone ?? undefined,
+    appliedDate:
+      app?.appliedAt ?? raw.appliedAt ?? cand?.createdAt ?? raw.createdAt,
+    notes: (app?.notes ?? raw.notes) || undefined,
+    resumeUrl: (cand?.resumeUrl ?? raw.resumeUrl) || undefined,
+    source: (app?.source ?? cand?.source ?? raw.source) || undefined,
   };
 }
 

@@ -57,8 +57,95 @@ export interface RecruitmentVacancy {
   [key: string]: any;
 }
 
-export interface RecruitmentApplication {
+export interface VacancyPublication {
   id: string;
+  tenantId?: string;
+  vacancyNumber?: string;
+  jobTitle?: string;
+  departmentName?: string | null;
+  gradeName?: string | null;
+  openings?: number;
+  employmentType?: string | null;
+  workLocation?: string | null;
+  workplaceType?: string | null;
+  locationCity?: string | null;
+  locationState?: string | null;
+  locationCountryCode?: string | null;
+  salaryMinimum?: number | null;
+  salaryMaximum?: number | null;
+  salaryCurrency?: string | null;
+  salaryPeriod?: string | null;
+  jobDescription?: string | null;
+  closingDate?: string | null;
+  publishingChannel?: string | null;
+  status?: string;
+  createdAt?: string;
+  companyName?: string;
+  publicSlug?: string;
+  companyWebsite?: string | null;
+  logo?: string | null;
+  company?: {
+    name?: string;
+    slug?: string;
+    website?: string | null;
+    logo?: string | null;
+  };
+  canonicalPath?: string;
+  canonicalUrl?: string;
+  formattedDescription?: {
+    plainText?: string;
+    html?: string;
+  };
+  shareLinks?: {
+    linkedin?: string;
+    facebook?: string;
+    x?: string;
+    whatsapp?: string;
+    email?: string;
+    [key: string]: string | undefined;
+  };
+  googleJobs?: {
+    eligible?: boolean;
+    issues?: string[];
+    structuredData?: unknown;
+  };
+  [key: string]: any;
+}
+
+export interface RecruitmentApplicationRecord {
+  id: string;
+  tenantId?: string;
+  vacancyId?: string;
+  candidateId?: string;
+  stage?: string;
+  applicationStage?: string;
+  score?: number | null;
+  notes?: string | null;
+  source?: string | null;
+  appliedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  [key: string]: any;
+}
+
+export interface RecruitmentCandidateRecord {
+  id: string;
+  tenantId?: string;
+  firstName?: string;
+  lastName?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  resumeUrl?: string | null;
+  source?: string | null;
+  createdAt?: string;
+  [key: string]: any;
+}
+
+export interface RecruitmentApplication {
+  id?: string;
+  application?: RecruitmentApplicationRecord;
+  candidate?: RecruitmentCandidateRecord;
   stage?: string;
   applicationStage?: string;
   firstName?: string;
@@ -66,12 +153,13 @@ export interface RecruitmentApplication {
   name?: string;
   email?: string;
   phone?: string;
-  source?: string;
-  resumeUrl?: string;
-  notes?: string;
-  score?: number;
+  source?: string | null;
+  resumeUrl?: string | null;
+  notes?: string | null;
+  score?: number | null;
   vacancyId?: string;
   vacancyTitle?: string;
+  vacancyNumber?: string;
   jobTitle?: string;
   appliedAt?: string;
   createdAt?: string;
@@ -190,6 +278,19 @@ export const useRecruitmentVacancy = (id?: string) =>
       return (data?.data ?? data) as RecruitmentVacancy;
     },
     enabled: Boolean(id),
+  });
+
+export const useVacancyPublication = (id?: string, enabled = true) =>
+  useQuery<VacancyPublication>({
+    queryKey: [...queryRoot, "vacancies", "publication", id],
+    queryFn: async () => {
+      if (!id) throw new Error("Vacancy ID required");
+      const { data } = await apiClient.get<any>(
+        `/recruitment/vacancies/${id}/publication`,
+      );
+      return (data?.data ?? data) as VacancyPublication;
+    },
+    enabled: Boolean(id) && enabled,
   });
 
 export const useRecruitmentApplications = (params?: {

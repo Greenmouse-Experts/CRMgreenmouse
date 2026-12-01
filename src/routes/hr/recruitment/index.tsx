@@ -30,6 +30,7 @@ import VacanciesTable from "./-components/VacanciesTable";
 import OfferConversionSection from "./-components/OfferConversionSection";
 import CreateVacancyModal from "./-components/CreateVacancyModal";
 import CandidateDetailModal from "./-components/CandidateDetailModal";
+import ShareVacancyModal from "./-components/ShareVacancyModal";
 import VacancyActionModal, {
   type VacancyLifecycleAction,
 } from "./-components/VacancyActionModal";
@@ -76,6 +77,7 @@ function RouteComponent() {
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(
     null,
   );
+  const [shareTarget, setShareTarget] = useState<Vacancy | null>(null);
   const [actionTarget, setActionTarget] = useState<{
     vacancy: Vacancy;
     action: VacancyLifecycleAction;
@@ -334,6 +336,7 @@ function RouteComponent() {
               params: { id: v.id },
             })
           }
+          onShareVacancy={(v) => setShareTarget(v)}
           onEditVacancy={(v) => {
             if (v.raw) {
               setEditingVacancy(v.raw);
@@ -390,6 +393,13 @@ function RouteComponent() {
         isOpen={!!selectedCandidate}
         onClose={() => setSelectedCandidate(null)}
         onUpdateStage={handleUpdateCandidateStage}
+      />
+
+      <ShareVacancyModal
+        vacancyId={shareTarget?.id ?? null}
+        vacancyTitle={shareTarget?.title}
+        isOpen={Boolean(shareTarget)}
+        onClose={() => setShareTarget(null)}
       />
     </div>
   );

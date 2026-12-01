@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import type { Vacancy, VacancyStatus } from "./types";
 import { HR_DEPARTMENTS } from "./recruitmentData";
 import { getVacancyStatusBadgeClass } from "./mappers";
-import { Eye, Search } from "lucide-react";
+import { Eye, Search, Share2 } from "lucide-react";
 import CustomTable, { type columnType } from "@/components/tables/CustomTable";
 import type { Actions } from "@/components/tables/pop-up";
 
 interface VacanciesTableProps {
   vacancies: Vacancy[];
   onSelectVacancy?: (vacancy: Vacancy) => void;
+  onShareVacancy?: (vacancy: Vacancy) => void;
   onEditVacancy?: (vacancy: Vacancy) => void;
   onSubmitVacancy?: (vacancy: Vacancy) => void;
   onApproveVacancy?: (vacancy: Vacancy) => void;
@@ -33,6 +34,7 @@ const STATUS_OPTIONS: VacancyStatus[] = [
 export default function VacanciesTable({
   vacancies,
   onSelectVacancy,
+  onShareVacancy,
   onEditVacancy,
   onSubmitVacancy,
   onApproveVacancy,
@@ -184,6 +186,18 @@ export default function VacanciesTable({
       ),
       disabled: () => !onSelectVacancy,
       action: (item) => onSelectVacancy?.(item),
+    },
+    {
+      key: "share",
+      label: "Share link",
+      render: () => (
+        <span className="flex items-center gap-1.5">
+          <Share2 className="size-3.5" />
+          Share link
+        </span>
+      ),
+      disabled: (item) => item.status !== "Published" || !onShareVacancy,
+      action: (item) => onShareVacancy?.(item),
     },
     {
       key: "edit",
