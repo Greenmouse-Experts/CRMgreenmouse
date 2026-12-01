@@ -1,6 +1,6 @@
 import type { OnboardingHire } from "./types";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 interface NewHireCardsProps {
   hires: OnboardingHire[];
@@ -30,17 +30,16 @@ export default function NewHireCards({
   ];
 
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-3 md:grid-cols-2">
       {hires.map((hire, idx) => {
         const isSelected = hire.id === selectedHireId;
         const avatarColor = avatarStyles[idx % avatarStyles.length];
-        const isFinished = hire.progress === 100;
 
         return (
           <div
             key={hire.id}
             onClick={() => onSelectHire(hire.id)}
-            className={`card bg-base-100 border p-5 shadow-xs transition-all duration-200 cursor-pointer hover:shadow-md ${
+            className={`card bg-base-100 border p-4 shadow-xs transition-all duration-200 cursor-pointer hover:shadow-md ${
               isSelected
                 ? "border-primary ring-2 ring-primary/20 shadow-sm"
                 : "border-base-200 hover:border-base-300"
@@ -58,9 +57,6 @@ export default function NewHireCards({
                     <p className="font-bold text-sm text-base-content truncate">
                       {hire.name}
                     </p>
-                    {isFinished && (
-                      <CheckCircle2 className="size-3.5 text-emerald-500 shrink-0" />
-                    )}
                   </div>
                   <p className=" text-base-content/80 truncate">
                     {hire.role} · starts {hire.start}
@@ -81,29 +77,6 @@ export default function NewHireCards({
               >
                 <ChevronRight className="size-4" />
               </Link>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="mt-5 flex items-center gap-3">
-              <div className="flex-1 h-2 bg-base-200 rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    isFinished
-                      ? "bg-emerald-500"
-                      : hire.progress >= 50
-                        ? "bg-primary"
-                        : "bg-amber-500"
-                  }`}
-                  style={{ width: `${hire.progress}%` }}
-                />
-              </div>
-              <span
-                className={` font-bold font-mono ${
-                  isFinished ? "text-emerald-600" : "text-base-content/80"
-                }`}
-              >
-                {hire.progress}%
-              </span>
             </div>
           </div>
         );

@@ -19,8 +19,6 @@ import {
   normalizeMyLearningEntry,
   useDeclineTrainingEnrollment,
   useMyTrainingLearning,
-  useTrainingCourse,
-  useTrainingCourseMaterials,
   type TrainingCourseDetailRecord,
   type TrainingMaterialItem,
 } from "@/api/trainingApi";
@@ -52,10 +50,6 @@ function StaffTrainingCourseDetailPage() {
   const { id } = Route.useParams();
 
   const { identity } = useCurrentStaffIdentity();
-  const courseQuery = useTrainingCourse(id);
-  const materialsQuery = useTrainingCourseMaterials(id);
-  const myLearningQuery = useMyTrainingLearning();
-  const declineEnrollmentMutation = useDeclineTrainingEnrollment();
   const orgQuery = usePortalOrganization();
   const colleaguesQuery = useEmployeeColleagues({ limit: 100 });
 
@@ -70,6 +64,9 @@ function StaffTrainingCourseDetailPage() {
     }
     return map;
   }, [colleaguesQuery.data?.data]);
+
+  // Fetch the current user's learning/enrollments
+  const myLearningQuery = useMyTrainingLearning();
 
   const myLearningEntries = useMemo(
     () =>
@@ -87,20 +84,20 @@ function StaffTrainingCourseDetailPage() {
     return ids;
   }, [myLearningEntries]);
 
+  // Find the enrollment matching the route param (enrollmentId)
   const myEnrollmentFromLearning = useMemo(
-    () => myLearningEntries.find((entry) => entry.courseId === id),
+    () => myLearningEntries.find((entry) => entry.id === id),
     [myLearningEntries, id],
   );
 
   const detail = useMemo<TrainingCourseDetailRecord | undefined>(() => {
-    if (courseQuery.data) return courseQuery.data;
     if (!myEnrollmentFromLearning) return undefined;
     return {
       ...myEnrollmentFromLearning.courseRecord,
       sessions: myEnrollmentFromLearning.sessions,
       materials: myEnrollmentFromLearning.materials,
     };
-  }, [courseQuery.data, myEnrollmentFromLearning]);
+  }, [myEnrollmentFromLearning]);
 
   const targetSummary = useMemo(() => {
     if (!detail) return "—";
@@ -163,8 +160,10 @@ function StaffTrainingCourseDetailPage() {
     }
   };
 
+  const declineEnrollmentMutation = useDeclineTrainingEnrollment();
+
   const isLoading =
-    !detail && (courseQuery.isLoading || myLearningQuery.isLoading);
+    !detail && myLearningQuery.isLoading;
 
   return (
     <div className="space-y-6 pb-12">
@@ -260,10 +259,7 @@ function StaffTrainingCourseDetailPage() {
             );
           });
 
-          const materials =
-            materialsQuery.data && materialsQuery.data.length > 0
-              ? materialsQuery.data
-              : (detail.materials ?? []);
+          const materials = detail.materials ?? [];
 
           const myStatus =
             myParticipant?.status ||
@@ -494,7 +490,7 @@ function StaffTrainingCourseDetailPage() {
                     </h2>
                   </div>
 
-                  {materialsQuery.isLoading && materials.length === 0 ? (
+                  {myLearningQuery.isLoading && materials.length === 0 ? (
                     <p className="text-xs text-base-content/70">
                       Loading materials...
                     </p>

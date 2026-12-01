@@ -185,12 +185,16 @@ function RouteComponent() {
         departmentName={identity.departmentName}
         scopeTab={scopeTab}
         onChangeScopeTab={setScopeTab}
-        onSelectCourse={(course) =>
+        onSelectCourse={(course) => {
+          const enrollment = myLearningEntries.find(
+            (e) => e.courseId === course.id,
+          );
+          if (!enrollment) return;
           navigate({
             to: "/staff/training/$id",
-            params: { id: course.id },
-          })
-        }
+            params: { id: enrollment.enrollmentId },
+          });
+        }}
       />
 
       <StaffUpcomingSessionsTable
