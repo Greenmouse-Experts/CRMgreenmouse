@@ -308,6 +308,27 @@ export const useUpdateGoalProgress = () => {
   });
 };
 
+export const useUpdateGoalWeight = () => {
+  const invalidate = useInvalidatePerformance();
+  return useMutation({
+    mutationFn: async ({
+      goalId,
+      weight,
+    }: {
+      goalId: string;
+      weight: number;
+    }) => {
+      const { data } = await apiClient.patch<any>(
+        `/performance/goals/${goalId}/weight`,
+        { weight },
+        authConfig(),
+      );
+      return unwrapOne<any>(data);
+    },
+    onSuccess: invalidate,
+  });
+};
+
 /* -------------------------------------------------------------------------- */
 /* Appraisals                                                                 */
 /* -------------------------------------------------------------------------- */

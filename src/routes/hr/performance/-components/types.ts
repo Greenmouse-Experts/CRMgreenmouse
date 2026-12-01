@@ -46,6 +46,8 @@ export interface AppraisalRecord {
 
 export interface TeamGoal {
   id: string;
+  employeeId?: string;
+  cycleId?: string;
   title: string;
   progress: number;
   assignedTo?: string;

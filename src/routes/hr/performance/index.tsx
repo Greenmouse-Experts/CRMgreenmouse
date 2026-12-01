@@ -9,6 +9,7 @@ import TeamGoalsSection from "./-components/TeamGoalsSection";
 import AppraisalsTable from "./-components/AppraisalsTable";
 import AssignGoalModal from "./-components/AssignGoalModal";
 import CreateCycleModal from "./-components/CreateCycleModal";
+import EditGoalWeightModal from "./-components/EditGoalWeightModal";
 import HrAppraisalModal from "./-components/HrAppraisalModal";
 import { REVIEW_CYCLE_STEPS } from "./-components/performanceData";
 import {
@@ -52,6 +53,9 @@ function RouteComponent() {
   const [selectedAppraisalId, setSelectedAppraisalId] = useState<string | null>(
     null,
   );
+  const [editingWeightGoalId, setEditingWeightGoalId] = useState<string | null>(
+    null,
+  );
 
   const cyclesQuery = usePerformanceCycles();
   const appraisalsQuery = usePerformanceAppraisals();
@@ -80,6 +84,32 @@ function RouteComponent() {
     }
     return map;
   }, [employeeOptions]);
+
+  const mappedTeamGoals = useMemo<TeamGoal[]>(() => {
+    return (goalsQuery.data ?? []).map((g) => ({
+      id: g.id,
+      employeeId: g.employeeId,
+      cycleId: g.cycleId ?? currentCycle?.id,
+      title: g.title,
+      progress: g.progress ?? 0,
+      assignedTo:
+        g.employeeName || employeeNameMap[g.employeeId] || g.employeeId,
+      cycle: g.cycle ?? currentCycle?.name ?? "",
+      category: (g.category as TeamGoal["category"]) ?? "Business",
+      kpi: g.measure,
+      target: g.targetValue != null ? String(g.targetValue) : undefined,
+      currentValue: g.currentValue,
+      targetValue: g.targetValue,
+      weight: g.weight,
+      due: g.dueDate,
+      description: g.description,
+    }));
+  }, [goalsQuery.data, currentCycle?.id, currentCycle?.name, employeeNameMap]);
+
+  const editingWeightGoal = useMemo(
+    () => mappedTeamGoals.find((g) => g.id === editingWeightGoalId) ?? null,
+    [mappedTeamGoals, editingWeightGoalId],
+  );
 
   const mappedAppraisals = useMemo<AppraisalRecord[]>(() => {
     return (appraisalsQuery.data ?? []).map((a) => ({
@@ -193,31 +223,12 @@ function RouteComponent() {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                 <QueryCompLayout query={goalsQuery}>
-                  {(goalsData) => {
-                    const teamGoals: TeamGoal[] = goalsData.map((g) => ({
-                      id: g.id,
-                      title: g.title,
-                      progress: g.progress ?? 0,
-                      assignedTo:
-                        g.employeeName ||
-                        employeeNameMap[g.employeeId] ||
-                        g.employeeId,
-                      cycle: g.cycle ?? activeCycle?.name ?? "",
-                      category:
-                        (g.category as TeamGoal["category"]) ?? "Business",
-                      kpi: g.measure,
-                      target:
-                        g.targetValue != null
-                          ? String(g.targetValue)
-                          : undefined,
-                      currentValue: g.currentValue,
-                      targetValue: g.targetValue,
-                      weight: g.weight,
-                      due: g.dueDate,
-                      description: g.description,
-                    }));
-                    return <TeamGoalsSection goals={teamGoals} />;
-                  }}
+                  {() => (
+                    <TeamGoalsSection
+                      goals={mappedTeamGoals}
+                      onEditWeight={(goal) => setEditingWeightGoalId(goal.id)}
+                    />
+                  )}
                 </QueryCompLayout>
 
                 <QueryCompLayout query={appraisalsQuery}>
@@ -262,6 +273,13 @@ function RouteComponent() {
         employees={employeeOptions}
         isLoadingEmployees={employeesQuery.isLoading}
         onOpenCreateCycle={() => setIsCreateCycleOpen(true)}
+      />
+
+      <EditGoalWeightModal
+        isOpen={Boolean(editingWeightGoal)}
+        goal={editingWeightGoal}
+        allGoals={mappedTeamGoals}
+        onClose={() => setEditingWeightGoalId(null)}
       />
 
       <CreateCycleModal

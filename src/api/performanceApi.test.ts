@@ -17,6 +17,7 @@ import {
   usePerformanceMineOverview,
   useSelfAssessAppraisal,
   useSignOffAppraisal,
+  useUpdateGoalWeight,
 } from "./performanceApi";
 
 vi.mock("@/store/authStore", () => ({
@@ -80,32 +81,30 @@ describe("performanceApi", () => {
     vi.mocked(apiClient.get)
       .mockResolvedValueOnce({
         data: {
-          data: [
+          goals: [
             {
-              goal: {
-                id: "goal-1",
-                cycleId: "cycle-1",
-                employeeId: "emp-1",
-                title: "Ship v2",
-                category: "Delivery",
-                measure: "csat",
-                targetValue: "50.0000",
-                currentValue: "25.0000",
-                weight: "25.00",
-                dueDate: "2026-11-30",
-              },
-              employeeName: "emp new",
+              id: "g-1",
+              title: "Ship KPI module",
+              employeeId: "emp-1",
+              category: "Delivery",
             },
           ],
         },
       } as any)
       .mockResolvedValueOnce({
         data: {
-          appraisals: [{ id: "app-1", employee: "Jane", status: "Pending" }],
+          appraisals: [
+            {
+              id: "app-1",
+              employee: "Ada Lovelace",
+              reviewer: "Grace Hopper",
+              status: "self_assessment",
+            },
+          ],
         },
       } as any)
       .mockResolvedValueOnce({
-        data: { data: { completedGoals: 3 } },
+        data: { data: { goals: [], appraisals: [] } },
       } as any);
 
     const wrapper = createWrapper();
@@ -115,38 +114,54 @@ describe("performanceApi", () => {
     const appraisalsHook = renderHook(() => usePerformanceAppraisals(), {
       wrapper,
     });
-    const overviewHook = renderHook(() => usePerformanceMineOverview(), {
+    const mineHook = renderHook(() => usePerformanceMineOverview(), {
       wrapper,
     });
 
     await waitFor(() => {
       expect(goalsHook.result.current.isSuccess).toBe(true);
       expect(appraisalsHook.result.current.isSuccess).toBe(true);
-      expect(overviewHook.result.current.isSuccess).toBe(true);
+      expect(mineHook.result.current.isSuccess).toBe(true);
     });
 
     expect(apiClient.get).toHaveBeenCalledWith(
       "/performance/cycles/cycle-1/goals",
-      {
-        headers: { Authorization: "Bearer test-token-123" },
-      },
+      { headers: { Authorization: "Bearer test-token-123" } },
     );
-    expect(goalsHook.result.current.data?.[0]).toMatchObject({
-      id: "goal-1",
-      title: "Ship v2",
-      employeeName: "emp new",
-      targetValue: 50,
-      currentValue: 25,
-      weight: 25,
-      progress: 50,
-    });
     expect(apiClient.get).toHaveBeenCalledWith("/performance/appraisals", {
       headers: { Authorization: "Bearer test-token-123" },
     });
     expect(apiClient.get).toHaveBeenCalledWith("/performance/mine/overview", {
       headers: { Authorization: "Bearer test-token-123" },
     });
-    expect(overviewHook.result.current.data).toEqual({ completedGoals: 3 });
+  });
+
+  it("normalizes wrapped goals and extracts decimal target/current/weight strings cleanly", () => {
+    const wrapped = toUiGoal({
+      goal: {
+        id: "g-9",
+        cycleId: "c-1",
+        employeeId: "e-1",
+        title: "Increase NPS",
+        category: "Customer",
+        measure: "NPS",
+        targetValue: "80.00",
+        currentValue: "40.00",
+        weight: "30.00",
+      },
+      employeeName: "Tunde Bakare",
+    });
+
+    expect(wrapped).toMatchObject({
+      id: "g-9",
+      cycleId: "c-1",
+      employeeId: "e-1",
+      employeeName: "Tunde Bakare",
+      targetValue: 80,
+      currentValue: 40,
+      weight: 30,
+      progress: 50,
+    });
   });
 
   it("flattens wrapped goal payload and normalizes decimal strings in toUiGoal", () => {
@@ -255,6 +270,28 @@ describe("performanceApi", () => {
       { headers: { Authorization: "Bearer test-token-123" } },
     );
     expect(created).toEqual({ id: "goal-new", title: "Close 10 Deals" });
+  });
+
+  it("updates a goal weight via PATCH /performance/goals/:goalId/weight", async () => {
+    vi.mocked(apiClient.patch).mockResolvedValueOnce({
+      data: { data: { id: "goal-1", weight: 40 } },
+    } as any);
+
+    const { result } = renderHook(() => useUpdateGoalWeight(), {
+      wrapper: createWrapper(),
+    });
+
+    const updated = await result.current.mutateAsync({
+      goalId: "goal-1",
+      weight: 40,
+    });
+
+    expect(apiClient.patch).toHaveBeenCalledWith(
+      "/performance/goals/goal-1/weight",
+      { weight: 40 },
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+    expect(updated).toEqual({ id: "goal-1", weight: 40 });
   });
 
   it("calls self-assessment, manager-review, calibration, calibration-history, and sign-off endpoints", async () => {

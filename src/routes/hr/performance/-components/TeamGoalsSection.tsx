@@ -1,8 +1,9 @@
 import type { TeamGoal } from "./types";
-import { Calendar, Target, TrendingUp, User } from "lucide-react";
+import { Calendar, Pencil, Target, TrendingUp, User } from "lucide-react";
 
 interface TeamGoalsSectionProps {
   goals: TeamGoal[];
+  onEditWeight?: (goal: TeamGoal) => void;
 }
 
 function formatMetricNumber(value: number): string {
@@ -25,7 +26,10 @@ function formatGoalTarget(goal: TeamGoal): string {
   return "100%";
 }
 
-export default function TeamGoalsSection({ goals }: TeamGoalsSectionProps) {
+export default function TeamGoalsSection({
+  goals,
+  onEditWeight,
+}: TeamGoalsSectionProps) {
   const getProgressColor = (progress: number) => {
     if (progress >= 80) return "progress-success";
     if (progress >= 60) return "progress-primary";
@@ -79,10 +83,27 @@ export default function TeamGoalsSection({ goals }: TeamGoalsSectionProps) {
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {goal.weight != null && (
-                      <span className="badge badge-xs badge-ghost font-medium">
-                        Weight: {formatMetricNumber(goal.weight)}%
-                      </span>
+                    {onEditWeight ? (
+                      <button
+                        type="button"
+                        onClick={() => onEditWeight(goal)}
+                        aria-label={`Edit weight for ${goal.title}`}
+                        title="Edit goal weight"
+                        className="badge badge-xs badge-ghost font-medium gap-1 cursor-pointer hover:bg-primary/15 hover:text-primary transition-colors"
+                      >
+                        <span>
+                          {goal.weight != null
+                            ? `Weight: ${formatMetricNumber(goal.weight)}%`
+                            : "Set weight"}
+                        </span>
+                        <Pencil className="size-2.5" />
+                      </button>
+                    ) : (
+                      goal.weight != null && (
+                        <span className="badge badge-xs badge-ghost font-medium">
+                          Weight: {formatMetricNumber(goal.weight)}%
+                        </span>
+                      )
                     )}
                     <span className="text-sm font-bold text-primary">
                       {goal.progress}%
