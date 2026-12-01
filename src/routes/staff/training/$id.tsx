@@ -16,9 +16,8 @@ import {
 import type { TrainingSession } from "@/routes/hr/training/-components/types";
 import {
   downloadTrainingMaterial,
-  normalizeMyLearningEntry,
   useDeclineTrainingEnrollment,
-  useMyTrainingLearning,
+  useMyTrainingLearningDetail,
   type TrainingCourseDetailRecord,
   type TrainingMaterialItem,
 } from "@/api/trainingApi";
@@ -65,36 +64,24 @@ function StaffTrainingCourseDetailPage() {
     return map;
   }, [colleaguesQuery.data?.data]);
 
-  // Fetch the current user's learning/enrollments
-  const myLearningQuery = useMyTrainingLearning();
-
-  const myLearningEntries = useMemo(
-    () =>
-      (myLearningQuery.data ?? [])
-        .map(normalizeMyLearningEntry)
-        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry)),
-    [myLearningQuery.data],
-  );
+  // Fetch the course & enrollment details via `/v1/training/my-learning/:enrollmentId`
+  const myLearningDetailQuery = useMyTrainingLearningDetail(id);
+  const myEnrollmentFromLearning = myLearningDetailQuery.data ?? undefined;
 
   const enrolledCourseIds = useMemo(() => {
     const ids = new Set<string>();
-    for (const entry of myLearningEntries) {
-      ids.add(entry.courseId);
+    if (myEnrollmentFromLearning?.courseId) {
+      ids.add(myEnrollmentFromLearning.courseId);
     }
     return ids;
-  }, [myLearningEntries]);
-
-  // Find the enrollment matching the route param (enrollmentId)
-  const myEnrollmentFromLearning = useMemo(
-    () => myLearningEntries.find((entry) => entry.id === id),
-    [myLearningEntries, id],
-  );
+  }, [myEnrollmentFromLearning]);
 
   const detail = useMemo<TrainingCourseDetailRecord | undefined>(() => {
     if (!myEnrollmentFromLearning) return undefined;
     return {
       ...myEnrollmentFromLearning.courseRecord,
       sessions: myEnrollmentFromLearning.sessions,
+      participants: myEnrollmentFromLearning.participants,
       materials: myEnrollmentFromLearning.materials,
     };
   }, [myEnrollmentFromLearning]);
@@ -162,8 +149,7 @@ function StaffTrainingCourseDetailPage() {
 
   const declineEnrollmentMutation = useDeclineTrainingEnrollment();
 
-  const isLoading =
-    !detail && myLearningQuery.isLoading;
+  const isLoading = !detail && myLearningDetailQuery.isLoading;
 
   return (
     <div className="space-y-6 pb-12">
@@ -181,6 +167,31 @@ function StaffTrainingCourseDetailPage() {
         <div className="card bg-base-100 border border-base-200 p-12 text-center max-w-lg mx-auto">
           <span className="loading loading-spinner loading-lg mx-auto mb-4" />
           <p className="text-base-content/80">Loading course details...</p>
+        </div>
+      ) : myLearningDetailQuery.isError ? (
+        <div className="card bg-base-100 border border-base-200 shadow-sm p-10 text-center space-y-3 max-w-xl mx-auto">
+          <ShieldAlert className="size-10 mx-auto text-error" />
+          <h2 className="text-lg font-bold text-base-content">
+            Could Not Load Course Details
+          </h2>
+          <p className="text-sm text-base-content/75">
+            {extract_message(myLearningDetailQuery.error)}
+          </p>
+          <div className="pt-2 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => myLearningDetailQuery.refetch()}
+              className="btn btn-sm btn-outline rounded-xl"
+            >
+              Retry
+            </button>
+            <Link
+              to="/staff/training"
+              className="btn btn-sm bg-primary text-white border-0 rounded-xl"
+            >
+              Return to My Trainings
+            </Link>
+          </div>
         </div>
       ) : !detail ? (
         <div className="card bg-base-100 border border-base-200 shadow-sm p-10 text-center space-y-3 max-w-xl mx-auto">
@@ -490,7 +501,7 @@ function StaffTrainingCourseDetailPage() {
                     </h2>
                   </div>
 
-                  {myLearningQuery.isLoading && materials.length === 0 ? (
+                  {myLearningDetailQuery.isLoading && materials.length === 0 ? (
                     <p className="text-xs text-base-content/70">
                       Loading materials...
                     </p>

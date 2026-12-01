@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
 import SimpleInput from "@/components/inputs/SimpleInput";
 import LocalSelect from "@/components/inputs/LocalSelect";
@@ -6,9 +6,10 @@ import { GOAL_CATEGORIES } from "./performanceData";
 import type { TeamGoal } from "./types";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
-import { AlertCircle, CalendarPlus, Send } from "lucide-react";
+import { AlertCircle, CalendarPlus, Loader2, Send, Target } from "lucide-react";
 import {
   useCreatePerformanceGoal,
+  usePerformanceGoals,
   type PerformanceCycle,
 } from "@/api/performanceApi";
 
@@ -30,11 +31,13 @@ interface FormData {
   category: TeamGoal["category"];
   kpi: string;
   target: string;
-  weight: number;
+  weight: string;
   start: string;
   due: string;
   desc: string;
 }
+
+const roundWeight = (value: number): number => Math.round(value * 100) / 100;
 
 export default function AssignGoalModal({
   isOpen,
@@ -48,7 +51,8 @@ export default function AssignGoalModal({
 }: AssignGoalModalProps) {
   const modalRef = useRef<ModalHandle>(null);
   const createGoal = useCreatePerformanceGoal();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const [hasEditedWeight, setHasEditedWeight] = useState(false);
 
   const [form, setForm] = useState<FormData>({
     empId: employees[0]?.id ?? "",
@@ -57,11 +61,44 @@ export default function AssignGoalModal({
     category: "Business",
     kpi: "",
     target: "",
-    weight: 25,
+    weight: "25",
     start: today,
     due: cycle?.dueDate ?? cycles[0]?.dueDate ?? today,
     desc: "",
   });
+
+  const activeCycleId = form.cycleId || undefined;
+  const goalsQuery = usePerformanceGoals(isOpen ? activeCycleId : undefined);
+
+  const employeeCycleGoals = useMemo(() => {
+    const list = goalsQuery.data ?? [];
+    if (!form.empId || !form.cycleId) return [];
+    return list.filter(
+      (g) =>
+        g.employeeId === form.empId &&
+        (!g.cycleId || g.cycleId === form.cycleId),
+    );
+  }, [goalsQuery.data, form.empId, form.cycleId]);
+
+  const allocatedWeight = useMemo(
+    () =>
+      roundWeight(
+        employeeCycleGoals.reduce((sum, g) => sum + (Number(g.weight) || 0), 0),
+      ),
+    [employeeCycleGoals],
+  );
+
+  const remainingWeight = useMemo(
+    () => Math.max(0, roundWeight(100 - allocatedWeight)),
+    [allocatedWeight],
+  );
+
+  const goalsLoaded = Boolean(
+    activeCycleId && !goalsQuery.isLoading && !goalsQuery.isError,
+  );
+  const noRemainingWeight = Boolean(
+    goalsLoaded && form.empId && remainingWeight <= 0,
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -73,6 +110,7 @@ export default function AssignGoalModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setHasEditedWeight(false);
     const defaultCycle = cycle ?? cycles[0] ?? null;
     setForm((prev) => ({
       ...prev,
@@ -86,18 +124,50 @@ export default function AssignGoalModal({
     }));
   }, [isOpen, cycle, cycles, employees, today]);
 
-  const handleChange = (field: keyof FormData, value: string | number) => {
+  useEffect(() => {
+    if (!isOpen || !goalsLoaded || hasEditedWeight) return;
+    const suggested = remainingWeight > 0 ? Math.min(25, remainingWeight) : 0;
+    setForm((prev) => {
+      const nextWeight = String(suggested);
+      return prev.weight === nextWeight
+        ? prev
+        : { ...prev, weight: nextWeight };
+    });
+  }, [isOpen, goalsLoaded, hasEditedWeight, remainingWeight]);
+
+  const handleChange = (field: keyof FormData, value: string) => {
+    if (field === "empId") {
+      setHasEditedWeight(false);
+    }
+    if (field === "weight") {
+      setHasEditedWeight(true);
+    }
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleCycleChange = (nextCycleId: string) => {
     const matched = cycles.find((c) => c.id === nextCycleId);
+    setHasEditedWeight(false);
     setForm((prev) => ({
       ...prev,
       cycleId: nextCycleId,
       due: matched?.dueDate || prev.due,
     }));
   };
+
+  const numericWeight = Number(form.weight);
+  const hasWeightInput = form.weight.trim() !== "";
+  const isWeightInvalid =
+    hasWeightInput && (!Number.isFinite(numericWeight) || numericWeight <= 0);
+  const exceedsRemaining =
+    goalsLoaded &&
+    hasWeightInput &&
+    Number.isFinite(numericWeight) &&
+    numericWeight > remainingWeight;
+  const projectedTotal = roundWeight(
+    allocatedWeight +
+      (Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : 0),
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,6 +180,30 @@ export default function AssignGoalModal({
 
     if (!form.empId) {
       toast.error("Please select an employee to assign this goal to.");
+      return;
+    }
+
+    if (goalsQuery.isLoading) {
+      toast.error("Please wait for existing goals to finish loading.");
+      return;
+    }
+
+    if (noRemainingWeight) {
+      toast.error(
+        "This employee already has 100% goal weight allocated in this cycle.",
+      );
+      return;
+    }
+
+    if (!Number.isFinite(numericWeight) || numericWeight <= 0) {
+      toast.error("Goal weight must be greater than 0%.");
+      return;
+    }
+
+    if (goalsLoaded && numericWeight > remainingWeight) {
+      toast.error(
+        `Weight cannot exceed the remaining ${remainingWeight}% (${allocatedWeight}% already allocated).`,
+      );
       return;
     }
 
@@ -137,7 +231,7 @@ export default function AssignGoalModal({
             category: form.category || "Business",
             measure: form.kpi.trim() || undefined,
             targetValue: numericTarget,
-            weight: Number(form.weight) || 20,
+            weight: numericWeight,
             startDate: form.start || undefined,
             dueDate: form.due || undefined,
             description: form.desc.trim() || undefined,
@@ -159,10 +253,11 @@ export default function AssignGoalModal({
         category: form.category,
         kpi: form.kpi.trim() || undefined,
         target: String(numericTarget),
-        weight: Number(form.weight) || 20,
+        weight: numericWeight,
         due: form.due,
       });
 
+      setHasEditedWeight(false);
       setForm({
         empId: employees[0]?.id ?? "",
         cycleId: cycle?.id ?? cycles[0]?.id ?? "",
@@ -170,7 +265,7 @@ export default function AssignGoalModal({
         category: "Business",
         kpi: "",
         target: "",
-        weight: 25,
+        weight: "25",
         start: today,
         due: cycle?.dueDate ?? cycles[0]?.dueDate ?? today,
         desc: "",
@@ -268,6 +363,91 @@ export default function AssignGoalModal({
             </LocalSelect>
           </div>
 
+          {form.empId && form.cycleId && (
+            <div className="sm:col-span-2 rounded-xl border border-base-200 bg-base-200/35 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-base-content">
+                  <Target className="size-3.5 text-primary" />
+                  <span>Current Cycle Goal Weights</span>
+                </div>
+                {goalsQuery.isLoading ? (
+                  <span className="inline-flex items-center gap-1 text-xs text-base-content/70">
+                    <Loader2 className="size-3 animate-spin" />
+                    <span>Loading existing goals...</span>
+                  </span>
+                ) : goalsQuery.isError ? (
+                  <span className="text-xs text-error">
+                    Unable to load existing goal weights
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <span className="badge badge-sm badge-ghost">
+                      Allocated: {allocatedWeight}%
+                    </span>
+                    <span
+                      className={`badge badge-sm ${
+                        remainingWeight === 0
+                          ? "badge-error text-white"
+                          : "bg-primary/15 text-primary border-primary/20"
+                      }`}
+                    >
+                      Remaining: {remainingWeight}%
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {goalsLoaded && (
+                <>
+                  <div className="w-full h-2 rounded-full bg-base-300/70 overflow-hidden flex">
+                    <div
+                      className="h-full bg-primary transition-all"
+                      style={{ width: `${Math.min(100, allocatedWeight)}%` }}
+                    />
+                    {numericWeight > 0 && !exceedsRemaining && (
+                      <div
+                        className="h-full bg-primary/40 transition-all"
+                        style={{
+                          width: `${Math.min(100 - Math.min(100, allocatedWeight), numericWeight)}%`,
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  {employeeCycleGoals.length === 0 ? (
+                    <p className="text-xs text-base-content/70">
+                      No goals assigned yet for this employee in this cycle
+                      (100% available).
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {employeeCycleGoals.map((goal) => (
+                        <span
+                          key={goal.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-base-100 border border-base-200 px-2.5 py-1 text-xs"
+                        >
+                          <span className="truncate max-w-[180px] text-base-content/85">
+                            {goal.title}
+                          </span>
+                          <span className="font-bold text-primary">
+                            {Number(goal.weight) || 0}%
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {noRemainingWeight && (
+                    <p className="text-xs font-medium text-error">
+                      100% weight is already allocated for this employee in this
+                      cycle.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
           <div className="sm:col-span-2">
             <label className="font-semibold text-base-content/80 mb-1 block">
               Goal title <span className="text-error">*</span>
@@ -326,22 +506,60 @@ export default function AssignGoalModal({
           </div>
 
           <div>
-            <label className="font-semibold text-base-content/80 mb-1 block">
+            <label
+              htmlFor="goal-weight-input"
+              className="font-semibold text-base-content/80 mb-1 block"
+            >
               Weight (%) <span className="text-error">*</span>
             </label>
             <input
+              id="goal-weight-input"
               type="number"
-              min="1"
-              max="100"
+              min={
+                goalsLoaded && remainingWeight > 0 && remainingWeight < 1
+                  ? remainingWeight
+                  : remainingWeight > 0
+                    ? 1
+                    : 0
+              }
+              max={goalsLoaded ? remainingWeight : 100}
+              step="any"
               value={form.weight}
               onChange={(e) => handleChange("weight", e.target.value)}
-              className="input input-bordered w-full rounded-xl bg-base-200/80"
-              disabled={createGoal.isPending}
+              className={`input input-bordered w-full rounded-xl bg-base-200/80 ${
+                exceedsRemaining || isWeightInvalid ? "input-error" : ""
+              }`}
+              disabled={
+                createGoal.isPending ||
+                goalsQuery.isLoading ||
+                noRemainingWeight
+              }
               required
             />
-            <span className="text-[10px] text-base-content/80 mt-1 block">
-              All goals for one person should total 100%
-            </span>
+            {goalsQuery.isLoading ? (
+              <span className="text-[11px] text-base-content/70 mt-1 block">
+                Calculating available weight...
+              </span>
+            ) : noRemainingWeight ? (
+              <span className="text-[11px] text-error mt-1 block">
+                0% remaining — all 100% allocated
+              </span>
+            ) : exceedsRemaining ? (
+              <span className="text-[11px] text-error mt-1 block">
+                Exceeds remaining {remainingWeight}% (total would be{" "}
+                {projectedTotal}%)
+              </span>
+            ) : isWeightInvalid ? (
+              <span className="text-[11px] text-error mt-1 block">
+                Weight must be greater than 0%
+              </span>
+            ) : (
+              <span className="text-[11px] text-base-content/80 mt-1 block">
+                {goalsLoaded
+                  ? `Max ${remainingWeight}% available · Total with this goal: ${projectedTotal}% / 100%`
+                  : "All goals for one person should total 100%"}
+              </span>
+            )}
           </div>
 
           <div>
@@ -397,7 +615,14 @@ export default function AssignGoalModal({
           </button>
           <button
             type="submit"
-            disabled={createGoal.isPending || cycles.length === 0}
+            disabled={
+              createGoal.isPending ||
+              cycles.length === 0 ||
+              goalsQuery.isLoading ||
+              noRemainingWeight ||
+              exceedsRemaining ||
+              isWeightInvalid
+            }
             className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-5 gap-1.5 shadow-sm shadow-primary/20"
           >
             <Send className="size-3.5" />

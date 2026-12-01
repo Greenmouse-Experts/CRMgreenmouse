@@ -260,6 +260,7 @@ export interface TrainingMyLearningItem {
   };
   session?: TrainingSessionRecord | null;
   sessions?: TrainingSessionRecord[];
+  participants?: TrainingParticipantItem[];
   materials?: TrainingMaterialItem[];
 }
 
@@ -275,6 +276,7 @@ export interface NormalizedMyLearningEntry {
   sessionId: string | null;
   courseRecord: TrainingCourseRecord;
   sessions: TrainingSessionRecord[];
+  participants: TrainingParticipantItem[];
   materials: TrainingMaterialItem[];
 }
 
@@ -288,6 +290,28 @@ export function extractMyLearningItems(raw: any): TrainingMyLearningItem[] {
   if (Array.isArray(raw?.enrollments)) return raw.enrollments;
   if (Array.isArray(raw?.items)) return raw.items;
   return [];
+}
+
+export function extractMyLearningDetail(
+  raw: any,
+): TrainingMyLearningItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const unwrapped = raw?.data?.data ?? raw?.data ?? raw?.payload ?? raw;
+  if (Array.isArray(unwrapped)) {
+    return unwrapped[0] ?? null;
+  }
+  if (!unwrapped || typeof unwrapped !== "object") return null;
+  if (
+    unwrapped.item &&
+    typeof unwrapped.item === "object" &&
+    !unwrapped.course &&
+    !unwrapped.enrollment &&
+    !unwrapped.courseId &&
+    !unwrapped.id
+  ) {
+    return unwrapped.item as TrainingMyLearningItem;
+  }
+  return unwrapped as TrainingMyLearningItem;
 }
 
 export function normalizeMyLearningEntry(
@@ -348,6 +372,13 @@ export function normalizeMyLearningEntry(
     materialMap.set(material.id, material);
   }
 
+  const participants =
+    Array.isArray(item.participants) && item.participants.length > 0
+      ? item.participants
+      : Array.isArray(course?.participants)
+        ? course.participants
+        : [];
+
   const courseRecord: TrainingCourseRecord = {
     id: courseId,
     tenantId: course?.tenantId || enrollment?.tenantId || item.tenantId || "",
@@ -390,6 +421,7 @@ export function normalizeMyLearningEntry(
     sessionId,
     courseRecord,
     sessions: Array.from(sessionMap.values()),
+    participants,
     materials: Array.from(materialMap.values()),
   };
 }
@@ -404,6 +436,8 @@ export const TRAINING_QUERY_KEYS = {
   courses: () => [...TRAINING_QUERY_KEYS.all, "courses"] as const,
   course: (id: string) => [...TRAINING_QUERY_KEYS.all, "courses", id] as const,
   myLearning: () => [...TRAINING_QUERY_KEYS.all, "my-learning"] as const,
+  myLearningDetail: (enrollmentId: string) =>
+    [...TRAINING_QUERY_KEYS.all, "my-learning", enrollmentId] as const,
   sessionParticipants: (id: string) =>
     [...TRAINING_QUERY_KEYS.all, "sessions", id, "participants"] as const,
   courseMaterials: (id: string) =>
@@ -521,6 +555,40 @@ export function useMyTrainingLearning() {
       const response = await apiClient.get<any>("/training/my-learning");
       return extractMyLearningItems(response.data);
     },
+  });
+}
+
+/**
+ * Fetch Single My-Learning Enrollment Detail (`GET /v1/training/my-learning/:enrollmentId`)
+ */
+export function useMyTrainingLearningDetail(enrollmentId?: string) {
+  return useQuery({
+    queryKey: TRAINING_QUERY_KEYS.myLearningDetail(enrollmentId || ""),
+    retry: noAuthRetry,
+    queryFn: async (): Promise<NormalizedMyLearningEntry | null> => {
+      if (!enrollmentId) throw new Error("Enrollment ID is required");
+      const response = await apiClient.get<any>(
+        `/training/my-learning/${enrollmentId}`,
+      );
+      const item = extractMyLearningDetail(response.data);
+      if (!item) return null;
+      const normalized = normalizeMyLearningEntry(item);
+      if (!normalized) return null;
+      if (
+        !item.enrollment?.id &&
+        !item.enrollmentId &&
+        !item.id &&
+        enrollmentId
+      ) {
+        return {
+          ...normalized,
+          id: enrollmentId,
+          enrollmentId,
+        };
+      }
+      return normalized;
+    },
+    enabled: Boolean(enrollmentId),
   });
 }
 

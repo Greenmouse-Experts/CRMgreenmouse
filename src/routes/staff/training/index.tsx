@@ -199,12 +199,16 @@ function RouteComponent() {
 
       <StaffUpcomingSessionsTable
         sessions={sessions}
-        onOpenCourse={(courseId) =>
+        onOpenCourse={(courseId) => {
+          const enrollment = myLearningEntries.find(
+            (e) => e.courseId === courseId,
+          );
+          if (!enrollment) return;
           navigate({
             to: "/staff/training/$id",
-            params: { id: courseId },
-          })
-        }
+            params: { id: enrollment.enrollmentId },
+          });
+        }}
       />
     </div>
   );
