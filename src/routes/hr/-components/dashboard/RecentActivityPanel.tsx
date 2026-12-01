@@ -98,7 +98,7 @@ export default function RecentActivityPanel() {
         >
           <ol className="mt-3 divide-y divide-base-200">
             {recentActivity.length > 0 ? (
-              recentActivity.map((item) => {
+              recentActivity.slice(0, 5).map((item) => {
                 const visual = activityVisual(item);
                 const time = formatActivityTime(item.createdAt);
 
