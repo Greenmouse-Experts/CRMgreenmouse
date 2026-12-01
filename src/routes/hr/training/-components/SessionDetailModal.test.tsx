@@ -141,7 +141,7 @@ describe("SessionDetailModal attendance", () => {
     cleanup();
   });
 
-  it("requires non-empty notes before saving and hides attendance buttons once attendance is recorded", async () => {
+  it("requires non-empty notes before saving, hides attendance buttons once recorded, and hides Move/Complete/Certificate buttons", async () => {
     vi.mocked(apiClient.put).mockResolvedValueOnce({
       data: { data: { status: "excused" } },
     } as any);
@@ -150,6 +150,13 @@ describe("SessionDetailModal attendance", () => {
 
     await screen.findByText("Grace Hopper");
     await screen.findByText("DANIEL NWANKWO");
+
+    // Move, Complete, and Certificate buttons are hidden
+    expect(screen.queryByRole("button", { name: /^Move$/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Complete$/i })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Certificate|Update cert/i }),
+    ).toBeNull();
 
     // Recorded participant shows note & recorded date, and has no attendance action buttons
     expect(screen.getByText("Note: asdad")).toBeTruthy();

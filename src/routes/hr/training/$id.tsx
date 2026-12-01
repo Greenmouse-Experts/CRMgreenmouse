@@ -888,7 +888,7 @@ function TrainingCourseDetailPage() {
                                 className="btn btn-sm bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg gap-1"
                               >
                                 <CheckCircle2 className="size-3" />
-                                <span>Complete session</span>
+                                {/*<span>Complete session</span>*/}
                               </button>
                             )}
                           </div>
@@ -1143,7 +1143,7 @@ function TrainingCourseDetailPage() {
                                   </>
                                 )}
 
-                                {!isCompleted && (
+                                {/*{!isCompleted && (
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1157,9 +1157,9 @@ function TrainingCourseDetailPage() {
                                     <CheckCircle2 className="size-3" />
                                     <span>Complete</span>
                                   </button>
-                                )}
+                                )}*/}
 
-                                <button
+                                {/*<button
                                   type="button"
                                   onClick={() => {
                                     setCertTargetId(p.enrollmentId);
@@ -1175,7 +1175,7 @@ function TrainingCourseDetailPage() {
                                       ? "Update cert"
                                       : "Certificate"}
                                   </span>
-                                </button>
+                                </button>*/}
                               </div>
                             )}
                           </div>

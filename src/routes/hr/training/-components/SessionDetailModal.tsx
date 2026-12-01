@@ -6,22 +6,15 @@ import type { TrainingSession } from "./types";
 import {
   formatSessionDate,
   isParticipantAttendanceRecorded,
-  mapBackendSessionRecordToUi,
   normalizeTrainingParticipant,
 } from "./mappers";
 import {
-  useAssignEnrollmentSession,
-  useCompleteTrainingEnrollment,
-  useIssueTrainingCertificate,
   useMarkTrainingAttendance,
-  useTrainingCourse,
   useTrainingSessionParticipants,
 } from "@/api/trainingApi";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
 import {
-  ArrowRightLeft,
-  Award,
   Calendar,
   Check,
   CheckCircle2,
@@ -57,29 +50,17 @@ export default function SessionDetailModal({
     status: "attended" | "absent" | "excused";
   } | null>(null);
   const [attendanceNotes, setAttendanceNotes] = useState("");
-  const [certTargetId, setCertTargetId] = useState<string | null>(null);
-  const [certUrl, setCertUrl] = useState("");
-  const [reassignTargetId, setReassignTargetId] = useState<string | null>(null);
-  const [targetSessionId, setTargetSessionId] = useState("");
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
 
   const participantsQuery = useTrainingSessionParticipants(
     isOpen ? session?.id : undefined,
   );
-  const courseQuery = useTrainingCourse(isOpen ? session?.courseId : undefined);
   const markAttendanceMutation = useMarkTrainingAttendance();
-  const assignSessionMutation = useAssignEnrollmentSession();
-  const completeMutation = useCompleteTrainingEnrollment();
-  const certificateMutation = useIssueTrainingCertificate();
 
   useEffect(() => {
     if (isOpen) {
       setAttendanceTarget(null);
       setAttendanceNotes("");
-      setCertTargetId(null);
-      setCertUrl("");
-      setReassignTargetId(null);
-      setTargetSessionId("");
       setIsCancelModalOpen(false);
       modalRef.current?.open();
     } else {
@@ -92,9 +73,6 @@ export default function SessionDetailModal({
   const participants = (participantsQuery.data ?? []).map(
     normalizeTrainingParticipant,
   );
-  const siblingSessions = (courseQuery.data?.sessions ?? [])
-    .filter((s) => s.id !== session.id && s.status !== "cancelled")
-    .map((s) => mapBackendSessionRecordToUi(s, session.course));
 
   const handleAttendance = async (
     enrollmentId: string,
@@ -116,51 +94,6 @@ export default function SessionDetailModal({
       toast.success(`Marked as ${status}`);
       setAttendanceTarget(null);
       setAttendanceNotes("");
-    } catch (error) {
-      toast.error(extract_message(error as any));
-    }
-  };
-
-  const handleAssignSession = async (enrollmentId: string) => {
-    if (!targetSessionId) {
-      toast.error("Please select a target session.");
-      return;
-    }
-    try {
-      await assignSessionMutation.mutateAsync({
-        enrollmentId,
-        sessionId: targetSessionId,
-      });
-      toast.success("Participant moved to selected session");
-      setReassignTargetId(null);
-      setTargetSessionId("");
-    } catch (error) {
-      toast.error(extract_message(error as any));
-    }
-  };
-
-  const handleComplete = async (enrollmentId: string) => {
-    try {
-      await completeMutation.mutateAsync({ enrollmentId });
-      toast.success("Enrollment marked as completed");
-    } catch (error) {
-      toast.error(extract_message(error as any));
-    }
-  };
-
-  const handleIssueCertificate = async (enrollmentId: string) => {
-    if (!certUrl.trim()) {
-      toast.error("Please enter a certificate URL.");
-      return;
-    }
-    try {
-      await certificateMutation.mutateAsync({
-        enrollmentId,
-        certificateUrl: certUrl.trim(),
-      });
-      toast.success("Certificate issued");
-      setCertTargetId(null);
-      setCertUrl("");
     } catch (error) {
       toast.error(extract_message(error as any));
     }
@@ -245,7 +178,6 @@ export default function SessionDetailModal({
             ) : (
               <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
                 {participants.map((p) => {
-                  const isCompleted = p.status.toLowerCase() === "completed";
                   const attendanceRecorded = isParticipantAttendanceRecorded(p);
                   const isEditingAttendance =
                     !attendanceRecorded &&
@@ -292,124 +224,70 @@ export default function SessionDetailModal({
                           )}
                         </div>
 
-                        {p.enrollmentId && (
+                        {p.enrollmentId && !attendanceRecorded && (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {!attendanceRecorded && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setAttendanceTarget({
-                                      enrollmentId: p.enrollmentId,
-                                      status: "attended",
-                                    });
-                                    if (!isEditingAttendance) {
-                                      setAttendanceNotes("");
-                                    }
-                                    setReassignTargetId(null);
-                                    setCertTargetId(null);
-                                  }}
-                                  disabled={markAttendanceMutation.isPending}
-                                  className={`btn btn-sm rounded-lg gap-1 ${
-                                    activeAttendanceStatus === "attended"
-                                      ? "btn-success text-white"
-                                      : "btn-outline btn-success"
-                                  }`}
-                                >
-                                  <Check className="size-3" />
-                                  <span>Attended</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setAttendanceTarget({
-                                      enrollmentId: p.enrollmentId,
-                                      status: "absent",
-                                    });
-                                    if (!isEditingAttendance) {
-                                      setAttendanceNotes("");
-                                    }
-                                    setReassignTargetId(null);
-                                    setCertTargetId(null);
-                                  }}
-                                  disabled={markAttendanceMutation.isPending}
-                                  className={`btn btn-sm rounded-lg gap-1 ${
-                                    activeAttendanceStatus === "absent"
-                                      ? "btn-error text-white"
-                                      : "btn-outline btn-error"
-                                  }`}
-                                >
-                                  <X className="size-3" />
-                                  <span>Absent</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setAttendanceTarget({
-                                      enrollmentId: p.enrollmentId,
-                                      status: "excused",
-                                    });
-                                    if (!isEditingAttendance) {
-                                      setAttendanceNotes("");
-                                    }
-                                    setReassignTargetId(null);
-                                    setCertTargetId(null);
-                                  }}
-                                  disabled={markAttendanceMutation.isPending}
-                                  className={`btn btn-sm rounded-lg gap-1 ${
-                                    activeAttendanceStatus === "excused"
-                                      ? "btn-warning text-white"
-                                      : "btn-outline btn-warning"
-                                  }`}
-                                >
-                                  <MinusCircle className="size-3" />
-                                  <span>Excused</span>
-                                </button>
-                              </>
-                            )}
-                            {siblingSessions.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReassignTargetId(p.enrollmentId);
-                                  setTargetSessionId(
-                                    siblingSessions[0]?.id || "",
-                                  );
-                                  setAttendanceTarget(null);
-                                }}
-                                className="btn btn-sm btn-outline rounded-lg gap-1"
-                                title="Move to another session"
-                              >
-                                <ArrowRightLeft className="size-3" />
-                                <span>Move</span>
-                              </button>
-                            )}
-                            {!isCompleted && (
-                              <button
-                                type="button"
-                                onClick={() => handleComplete(p.enrollmentId)}
-                                disabled={completeMutation.isPending}
-                                className="btn btn-sm btn-outline rounded-lg gap-1"
-                              >
-                                <CheckCircle2 className="size-3" />
-                                <span>Complete</span>
-                              </button>
-                            )}
                             <button
                               type="button"
                               onClick={() => {
-                                setCertTargetId(p.enrollmentId);
-                                setCertUrl(p.certificateUrl || "");
-                                setAttendanceTarget(null);
+                                setAttendanceTarget({
+                                  enrollmentId: p.enrollmentId,
+                                  status: "attended",
+                                });
+                                if (!isEditingAttendance) {
+                                  setAttendanceNotes("");
+                                }
                               }}
-                              className="btn btn-sm btn-ghost text-primary rounded-lg gap-1"
+                              disabled={markAttendanceMutation.isPending}
+                              className={`btn btn-sm rounded-lg gap-1 ${
+                                activeAttendanceStatus === "attended"
+                                  ? "btn-success text-white"
+                                  : "btn-outline btn-success"
+                              }`}
                             >
-                              <Award className="size-3" />
-                              <span>
-                                {p.certificateUrl
-                                  ? "Update cert"
-                                  : "Certificate"}
-                              </span>
+                              <Check className="size-3" />
+                              <span>Attended</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttendanceTarget({
+                                  enrollmentId: p.enrollmentId,
+                                  status: "absent",
+                                });
+                                if (!isEditingAttendance) {
+                                  setAttendanceNotes("");
+                                }
+                              }}
+                              disabled={markAttendanceMutation.isPending}
+                              className={`btn btn-sm rounded-lg gap-1 ${
+                                activeAttendanceStatus === "absent"
+                                  ? "btn-error text-white"
+                                  : "btn-outline btn-error"
+                              }`}
+                            >
+                              <X className="size-3" />
+                              <span>Absent</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttendanceTarget({
+                                  enrollmentId: p.enrollmentId,
+                                  status: "excused",
+                                });
+                                if (!isEditingAttendance) {
+                                  setAttendanceNotes("");
+                                }
+                              }}
+                              disabled={markAttendanceMutation.isPending}
+                              className={`btn btn-sm rounded-lg gap-1 ${
+                                activeAttendanceStatus === "excused"
+                                  ? "btn-warning text-white"
+                                  : "btn-outline btn-warning"
+                              }`}
+                            >
+                              <MinusCircle className="size-3" />
+                              <span>Excused</span>
                             </button>
                           </div>
                         )}
@@ -454,66 +332,6 @@ export default function SessionDetailModal({
                               setAttendanceTarget(null);
                               setAttendanceNotes("");
                             }}
-                            className="btn btn-sm btn-ghost rounded-lg"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      )}
-
-                      {reassignTargetId === p.enrollmentId && (
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-base-200">
-                          <select
-                            value={targetSessionId}
-                            onChange={(e) => setTargetSessionId(e.target.value)}
-                            className="select select-bordered select-xs flex-1 rounded-lg bg-base-200/80"
-                          >
-                            {siblingSessions.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.date} — {s.mode} ({s.trainer})
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={assignSessionMutation.isPending}
-                            onClick={() => handleAssignSession(p.enrollmentId)}
-                            className="btn btn-sm bg-primary text-white rounded-lg"
-                          >
-                            Assign
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setReassignTargetId(null)}
-                            className="btn btn-sm btn-ghost rounded-lg"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      )}
-
-                      {certTargetId === p.enrollmentId && (
-                        <div className="flex items-center gap-2 pt-2 border-t border-base-200">
-                          <input
-                            type="url"
-                            value={certUrl}
-                            onChange={(e) => setCertUrl(e.target.value)}
-                            placeholder="https://..."
-                            className="input input-bordered input-xs flex-1 rounded-lg bg-base-200/80"
-                          />
-                          <button
-                            type="button"
-                            disabled={certificateMutation.isPending}
-                            onClick={() =>
-                              handleIssueCertificate(p.enrollmentId)
-                            }
-                            className="btn btn-sm bg-primary text-white rounded-lg"
-                          >
-                            Issue
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCertTargetId(null)}
                             className="btn btn-sm btn-ghost rounded-lg"
                           >
                             Cancel
