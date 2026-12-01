@@ -617,6 +617,19 @@ export const useEmployeeBanks = (enabled = true) =>
     },
   });
 
+export interface UpcomingMilestone {
+  id: string;
+  type?: string;
+  employee?: {
+    id?: string;
+    name?: string;
+    initials?: string;
+  };
+  date?: string;
+  label?: string;
+  daysRemaining?: number;
+}
+
 export const useEmployeeRecentActivity = () =>
   useQuery<any[]>({
     queryKey: [...queryRoot, "recent-activity"],
@@ -630,14 +643,14 @@ export const useEmployeeRecentActivity = () =>
   });
 
 export const useUpcomingMilestones = () =>
-  useQuery<any[]>({
+  useQuery<UpcomingMilestone[]>({
     queryKey: [...queryRoot, "upcoming-milestones"],
     queryFn: async () => {
       const { data } = await apiClient.get<any>(
         "/employees/upcoming-milestones",
         authConfig(),
       );
-      return unwrapList<any>(data, ["milestones"]);
+      return unwrapList<UpcomingMilestone>(data, ["items", "milestones"]);
     },
   });
 

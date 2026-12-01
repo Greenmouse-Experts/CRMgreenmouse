@@ -10,7 +10,6 @@ import StatCard from "@/components/StatCard";
 import { useAttendanceDashboard } from "@/api/attendanceApi";
 import {
   useEmployeeOrganization,
-  useEmployeeRecentActivity,
   useEmployees,
   useUpcomingMilestones,
 } from "@/api/employeesApi";
@@ -66,7 +65,6 @@ export default function HrDashboard() {
   const recruitmentDashboardQuery = useRecruitmentDashboard();
   const leaveRequestsQuery = useLeaveRequests();
   const milestonesQuery = useUpcomingMilestones();
-  const recentActivityQuery = useEmployeeRecentActivity();
   const organizationQuery = useEmployeeOrganization();
 
   const hrDashboard = hrDashboardQuery.data;
@@ -111,16 +109,14 @@ export default function HrDashboard() {
 
   const milestones = milestonesQuery.data ?? [];
   const upcomingBirthdays = milestones.filter((m) =>
-    String(m.detail ?? "")
+    String(m.type ?? m.label ?? "")
       .toLowerCase()
       .includes("birthday"),
   ).length;
   const upcomingReviews = milestones.filter((m) => {
-    const detail = String(m.detail ?? "").toLowerCase();
-    return detail.includes("review") || detail.includes("probation");
+    const type = String(m.type ?? m.label ?? "").toLowerCase();
+    return type.includes("review") || type.includes("probation");
   }).length;
-
-  const recentActivity = recentActivityQuery.data ?? [];
 
   const departments = organizationQuery.data?.departments ?? [];
   const departmentData = departments.map((dept) => {
@@ -157,7 +153,6 @@ export default function HrDashboard() {
     recruitmentDashboardQuery.isLoading ||
     leaveRequestsQuery.isLoading ||
     milestonesQuery.isLoading ||
-    recentActivityQuery.isLoading ||
     organizationQuery.isLoading;
 
   const headerActions = (
@@ -243,10 +238,7 @@ export default function HrDashboard() {
 
       <OperationsRow />
 
-      <ActivityMilestonesRow
-        milestones={milestones}
-        recentActivity={recentActivity}
-      />
+      <ActivityMilestonesRow />
 
       <QuickActionsPanel />
     </div>

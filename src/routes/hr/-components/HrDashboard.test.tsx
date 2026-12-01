@@ -6,6 +6,7 @@ import HrDashboard from "./HrDashboard";
 
 const hrDashboardMock = vi.fn();
 const attendanceSummaryMock = vi.fn();
+const milestonesMock = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
@@ -49,7 +50,7 @@ vi.mock("@/api/hrDashboardApi", () => ({
 
 vi.mock("@/api/employeesApi", () => ({
   useEmployees: () => ({ data: [], isLoading: false }),
-  useUpcomingMilestones: () => ({ data: [], isLoading: false }),
+  useUpcomingMilestones: () => milestonesMock(),
   useEmployeeRecentActivity: () => ({ data: [], isLoading: false }),
   useEmployeeOrganization: () => ({
     data: { departments: [] },
@@ -89,6 +90,7 @@ describe("HrDashboard - /hr/dashboard and attendance summary integration", () =>
   beforeEach(() => {
     vi.clearAllMocks();
     hrDashboardMock.mockReturnValue({ isLoading: false, data: undefined });
+    milestonesMock.mockReturnValue({ isLoading: false, data: [] });
   });
 
   afterEach(() => {
@@ -243,5 +245,44 @@ describe("HrDashboard - /hr/dashboard and attendance summary integration", () =>
     renderDashboard();
 
     expect(screen.getByText("No attendance summary data")).toBeTruthy();
+  });
+
+  it("renders upcoming milestones from the { items } payload shape", () => {
+    attendanceSummaryMock.mockReturnValue({
+      isLoading: false,
+      data: {
+        summary: {
+          attendanceRate: 0,
+          absences: 0,
+          expectedDays: 0,
+          attendedDays: 0,
+        },
+        dailyAttendance: [],
+        insights: [],
+      },
+    });
+    milestonesMock.mockReturnValue({
+      isLoading: false,
+      data: [
+        {
+          id: "665d86f1-92f8-4f0a-9d01-d57d835d379f:birthday:2026-12-15",
+          type: "birthday",
+          employee: {
+            id: "665d86f1-92f8-4f0a-9d01-d57d835d379f",
+            name: "JAMES GREEN",
+            initials: "JG",
+          },
+          date: "2026-12-15",
+          label: "Birthday Dec 15",
+          daysRemaining: 14,
+        },
+      ],
+    });
+
+    renderDashboard();
+
+    expect(screen.getByText("JAMES GREEN")).toBeTruthy();
+    expect(screen.getByText("JG")).toBeTruthy();
+    expect(screen.getByText("Birthday Dec 15 · in 14 days")).toBeTruthy();
   });
 });
