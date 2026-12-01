@@ -154,7 +154,6 @@ const toCycleLabel = (cycle?: string): PayrollCycle => {
   const s = String(cycle ?? "")
     .trim()
     .toLowerCase();
-  if (s.includes("bi")) return "Bi-weekly";
   if (s.includes("week")) return "Weekly";
   return "Monthly";
 };
@@ -511,6 +510,7 @@ export const useCreatePayrollRun = () => {
       periodStart: string;
       periodEnd: string;
       payDate: string;
+      payFrequency?: "monthly" | "weekly";
     }) => {
       const { data } = await apiClient.post<any>("/payroll/runs", run);
       return unwrapOne(data);

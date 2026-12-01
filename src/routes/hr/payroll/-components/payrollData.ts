@@ -306,14 +306,8 @@ export const INITIAL_PAYSLIPS: Payslip[] = [
 
 export const PAYROLL_POLICIES: PayrollPolicy[] = [];
 
-export const PAYROLL_CYCLES = ["Monthly", "Bi-weekly", "Weekly"] as const;
+export const PAYROLL_CYCLES = ["Monthly", "Weekly"] as const;
 
-export const PAYROLL_SCOPES = [
-  "All employees",
-  "Full-time only",
-  "Part-time only",
-  "Selected departments",
-];
 
 export const DEPARTMENTS = [
   "People Operations",

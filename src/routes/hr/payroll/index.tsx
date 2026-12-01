@@ -84,6 +84,7 @@ function RouteComponent() {
     periodStart: string;
     periodEnd: string;
     payDate: string;
+    payFrequency: "monthly" | "weekly";
   }) => {
     try {
       await toast.promise(createRunMutation.mutateAsync(payload), {

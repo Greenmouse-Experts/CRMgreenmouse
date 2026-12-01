@@ -182,7 +182,7 @@ const CONTRACT_TYPES = [
   "Contract",
   "Seasonal",
 ];
-const PAY_FREQUENCIES = ["Monthly", "Bi-weekly", "Weekly", "Annually"];
+const PAY_FREQUENCIES = ["Monthly", "Weekly"];
 const RELATIONSHIPS = [
   "Spouse",
   "Parent",
@@ -357,7 +357,9 @@ function StaffDetailPage() {
           emp.basicSalary !== undefined && emp.basicSalary !== null
             ? String(emp.basicSalary)
             : "",
-        payFrequency: emp.payFrequency ?? "Monthly",
+        payFrequency: /week/i.test(emp.payFrequency ?? "")
+          ? "Weekly"
+          : "Monthly",
         bankName: emp.bankName ?? "",
         bankCode: emp.bankCode ?? "",
         bankAccountNumber: emp.bankAccountNumber ?? "",
@@ -640,7 +642,9 @@ function StaffDetailPage() {
           values.basicSalary !== "" && values.basicSalary !== undefined
             ? Number(values.basicSalary)
             : undefined,
-        payFrequency: values.payFrequency || undefined,
+        payFrequency: values.payFrequency
+          ? values.payFrequency.toLowerCase()
+          : undefined,
         bankName,
         bankCode,
         bankAccountNumber: values.bankAccountNumber?.trim() || undefined,

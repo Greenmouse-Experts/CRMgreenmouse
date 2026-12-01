@@ -1,4 +1,7 @@
-export type PayrollCycle = "Monthly" | "Bi-weekly" | "Weekly";
+export type PayrollCycle = "Monthly" | "Weekly";
+
+/** `payFrequency` values accepted by `POST /v1/payroll/runs`. */
+export type PayFrequency = "monthly" | "weekly";
 
 export type PayrollRunStatus =
   | "Draft"
@@ -83,9 +86,8 @@ export interface PayrollPolicy {
 }
 
 export interface NewPayrollRunForm {
-  period: string;
-  cycle: PayrollCycle;
+  periodStart: string;
+  periodEnd: string;
   payDate: string;
-  scope: string;
-  notes: string;
+  payFrequency: PayFrequency;
 }

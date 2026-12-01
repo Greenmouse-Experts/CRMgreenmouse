@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Modal, { type ModalHandle } from "@/components/DialogModal";
 import LocalSelect from "@/components/inputs/LocalSelect";
-import { PAYROLL_CYCLES, PAYROLL_SCOPES } from "./payrollData";
-import type { NewPayrollRunForm, PayrollCycle } from "./types";
+import type { NewPayrollRunForm } from "./types";
 import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
 
@@ -16,8 +15,27 @@ interface NewPayrollRunModalProps {
     periodStart: string;
     periodEnd: string;
     payDate: string;
+    payFrequency: "monthly" | "weekly";
   }) => Promise<boolean | void> | void;
 }
+
+const toDateInput = (date: Date) => date.toISOString().slice(0, 10);
+
+const currentMonthRange = () => {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return {
+    periodStart: toDateInput(start),
+    periodEnd: toDateInput(end),
+    payDate: toDateInput(end),
+  };
+};
+
+const initialForm = (): NewPayrollRunForm => ({
+  ...currentMonthRange(),
+  payFrequency: "monthly",
+});
 
 export default function NewPayrollRunModal({
   isOpen,
@@ -26,13 +44,7 @@ export default function NewPayrollRunModal({
   onSubmitRun,
 }: NewPayrollRunModalProps) {
   const modalRef = useRef<ModalHandle>(null);
-  const [form, setForm] = useState<NewPayrollRunForm>({
-    period: new Date().toISOString().slice(0, 7),
-    cycle: "Monthly",
-    payDate: "",
-    scope: PAYROLL_SCOPES[0],
-    notes: "",
-  });
+  const [form, setForm] = useState<NewPayrollRunForm>(initialForm);
 
   useEffect(() => {
     if (isOpen) {
@@ -45,24 +57,23 @@ export default function NewPayrollRunModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!form.period || !form.payDate) {
-      toast.error("Select a pay period and pay date");
+    if (!form.periodStart || !form.periodEnd || !form.payDate) {
+      toast.error("Select the period start, period end and pay date");
+      return;
+    }
+    if (form.periodEnd < form.periodStart) {
+      toast.error("Period end cannot be before period start");
       return;
     }
 
     const ok = await onSubmitRun({
-      periodStart: `${form.period}-01`,
-      periodEnd: form.payDate,
+      periodStart: form.periodStart,
+      periodEnd: form.periodEnd,
       payDate: form.payDate,
+      payFrequency: form.payFrequency,
     });
     if (ok !== false) {
-      setForm({
-        period: new Date().toISOString().slice(0, 7),
-        cycle: "Monthly",
-        payDate: "",
-        scope: PAYROLL_SCOPES[0],
-        notes: "",
-      });
+      setForm(initialForm());
     }
   };
 
@@ -82,13 +93,13 @@ export default function NewPayrollRunModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="font-semibold text-base-content/80 mb-1 block">
-              Pay period <span className="text-error">*</span>
+              Period start <span className="text-error">*</span>
             </label>
             <input
-              type="month"
-              value={form.period}
+              type="date"
+              value={form.periodStart}
               onChange={(e) =>
-                setForm((prev) => ({ ...prev, period: e.target.value }))
+                setForm((prev) => ({ ...prev, periodStart: e.target.value }))
               }
               className="input input-bordered w-full rounded-xl bg-base-200/80"
               required
@@ -97,23 +108,17 @@ export default function NewPayrollRunModal({
 
           <div>
             <label className="font-semibold text-base-content/80 mb-1 block">
-              Cycle <span className="text-error">*</span>
+              Period end <span className="text-error">*</span>
             </label>
-            <LocalSelect
-              value={form.cycle}
+            <input
+              type="date"
+              value={form.periodEnd}
               onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  cycle: e.target.value as PayrollCycle,
-                }))
+                setForm((prev) => ({ ...prev, periodEnd: e.target.value }))
               }
-            >
-              {PAYROLL_CYCLES.map((cycle) => (
-                <option key={cycle} value={cycle}>
-                  {cycle}
-                </option>
-              ))}
-            </LocalSelect>
+              className="input input-bordered w-full rounded-xl bg-base-200/80"
+              required
+            />
           </div>
 
           <div>
@@ -133,42 +138,28 @@ export default function NewPayrollRunModal({
 
           <div>
             <label className="font-semibold text-base-content/80 mb-1 block">
-              Scope
+              Pay frequency <span className="text-error">*</span>
             </label>
             <LocalSelect
-              value={form.scope}
+              value={form.payFrequency}
               onChange={(e) =>
-                setForm((prev) => ({ ...prev, scope: e.target.value }))
+                setForm((prev) => ({
+                  ...prev,
+                  payFrequency: e.target.value as NewPayrollRunForm["payFrequency"],
+                }))
               }
             >
-              {PAYROLL_SCOPES.map((scope) => (
-                <option key={scope} value={scope}>
-                  {scope}
-                </option>
-              ))}
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
             </LocalSelect>
           </div>
-        </div>
-
-        <div>
-          <label className="font-semibold text-base-content/80 mb-1 block">
-            Notes
-          </label>
-          <textarea
-            value={form.notes}
-            onChange={(e) =>
-              setForm((prev) => ({ ...prev, notes: e.target.value }))
-            }
-            rows={2}
-            placeholder="Adjustments, bonuses, or approvals context..."
-            className="textarea textarea-bordered w-full rounded-xl bg-base-200/80"
-          />
         </div>
 
         <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-base-content/80">
           <Sparkles className="size-4 text-primary shrink-0 mt-0.5" />
           <span>
             Runs move through calculate → submit → approve → finalize → paid.
+            Only monthly and weekly frequencies are supported.
           </span>
         </div>
 

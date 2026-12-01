@@ -31,7 +31,13 @@ export default function PayrollSettingsModal({
     if (isOpen) {
       setJurisdiction(String(settings?.jurisdiction ?? "NG"));
       setCurrency(String(settings?.currency ?? "NGN"));
-      setPayFrequency(String(settings?.payFrequency ?? "monthly").toLowerCase());
+      setPayFrequency(
+        String(settings?.payFrequency ?? "monthly")
+          .toLowerCase()
+          .includes("week")
+          ? "weekly"
+          : "monthly",
+      );
       modalRef.current?.open();
     } else {
       modalRef.current?.close();
@@ -92,7 +98,6 @@ export default function PayrollSettingsModal({
             onChange={(e) => setPayFrequency(e.target.value)}
           >
             <option value="monthly">Monthly</option>
-            <option value="bi_weekly">Bi-weekly</option>
             <option value="weekly">Weekly</option>
           </LocalSelect>
         </div>
