@@ -16,7 +16,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CandidatePipeline from "./CandidatePipeline";
 import CandidateDetailModal from "./CandidateDetailModal";
 import CreateOfferModal from "./CreateOfferModal";
+import OfferFlowModal from "./OfferFlowModal";
+import ConvertToEmployeeModal from "./ConvertToEmployeeModal";
 import type { Candidate } from "./types";
+import type { OfferDetails } from "./mappers";
 
 const toastSuccessMock = vi.fn();
 
@@ -74,7 +77,7 @@ const sampleCandidates: Candidate[] = [
   },
 ];
 
-describe("CandidatePipeline & CandidateDetailModal API sync", () => {
+describe("CandidatePipeline & Offer Flow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -140,7 +143,7 @@ describe("CandidatePipeline & CandidateDetailModal API sync", () => {
     expect(onAdvanceStage).toHaveBeenCalledWith("app-3", "Offer");
   });
 
-  it("renders 'Approve offer' action for candidates in Offer stage and advances to Hired", () => {
+  it("renders status-aware offer actions ('Approve offer', 'Send offer', 'Offer decision', 'Convert to employee') in CandidatePipeline", () => {
     const onAdvanceStage = vi.fn();
     const offerCandidate: Candidate = {
       id: "app-4",
@@ -170,12 +173,44 @@ describe("CandidatePipeline & CandidateDetailModal API sync", () => {
         candidates={[offerCandidate]}
         onSelectCandidate={vi.fn()}
         onAdvanceStage={onAdvanceStage}
-        advancingCandidateId="app-4"
+        offerStatusByCandidateId={{ "app-4": "approved" }}
       />,
     );
 
-    const approvingBtn = screen.getByRole("button", { name: /Approving/i });
-    expect((approvingBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Approved")).toBeTruthy();
+    const sendBtn = screen.getByRole("button", { name: /Send offer/i });
+    fireEvent.click(sendBtn);
+    expect(onAdvanceStage).toHaveBeenCalledWith("app-4", "Hired");
+
+    rerender(
+      <CandidatePipeline
+        candidates={[offerCandidate]}
+        onSelectCandidate={vi.fn()}
+        onAdvanceStage={onAdvanceStage}
+        offerStatusByCandidateId={{ "app-4": "sent" }}
+      />,
+    );
+
+    expect(screen.getByText("Sent")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Offer decision/i }),
+    ).toBeTruthy();
+
+    rerender(
+      <CandidatePipeline
+        candidates={[offerCandidate]}
+        onSelectCandidate={vi.fn()}
+        onAdvanceStage={onAdvanceStage}
+        offerStatusByCandidateId={{ "app-4": "accepted" }}
+      />,
+    );
+
+    expect(screen.getByText("Accepted")).toBeTruthy();
+    const convertBtn = screen.getByRole("button", {
+      name: /Convert to employee/i,
+    });
+    fireEvent.click(convertBtn);
+    expect(onAdvanceStage).toHaveBeenCalledWith("app-4", "Hired");
   });
 
   it("filters candidates by search term", () => {
@@ -274,6 +309,173 @@ describe("CandidatePipeline & CandidateDetailModal API sync", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     onCreateOffer.mockResolvedValueOnce({ id: "offer-1" });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("progresses OfferFlowModal through approve -> send -> accept/decline -> convert to employee", async () => {
+    const offerCandidate: Candidate = {
+      id: "app-4",
+      name: "Margaret Hamilton",
+      role: "Systems Architect",
+      stage: "Offer",
+      score: 98,
+    };
+
+    const baseOffer: OfferDetails = {
+      id: "offer-4",
+      applicationId: "app-4",
+      status: "pending",
+      salaryAmount: 500000,
+      salaryCurrency: "NGN",
+      salaryPeriod: "monthly",
+      startDate: "2026-12-10",
+      expiresAt: "2026-12-24",
+      terms: "Standard probation",
+    };
+
+    const onDecideOffer = vi.fn().mockResolvedValue({});
+    const onConvertToEmployeeClick = vi.fn();
+
+    const { rerender } = render(
+      <OfferFlowModal
+        candidate={offerCandidate}
+        offer={baseOffer}
+        isOpen={true}
+        onClose={vi.fn()}
+        onDecideOffer={onDecideOffer}
+        onConvertToEmployeeClick={onConvertToEmployeeClick}
+      />,
+    );
+
+    expect(screen.getByText("NGN 500,000 / monthly")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Approve offer/i }));
+    expect(onDecideOffer).toHaveBeenCalledWith("offer-4", "approve");
+
+    rerender(
+      <OfferFlowModal
+        candidate={offerCandidate}
+        offer={{ ...baseOffer, status: "approved" }}
+        isOpen={true}
+        onClose={vi.fn()}
+        onDecideOffer={onDecideOffer}
+        onConvertToEmployeeClick={onConvertToEmployeeClick}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Send offer/i }));
+    expect(onDecideOffer).toHaveBeenCalledWith("offer-4", "send");
+
+    rerender(
+      <OfferFlowModal
+        candidate={offerCandidate}
+        offer={{ ...baseOffer, status: "sent" }}
+        isOpen={true}
+        onClose={vi.fn()}
+        onDecideOffer={onDecideOffer}
+        onConvertToEmployeeClick={onConvertToEmployeeClick}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Mark accepted/i }));
+    expect(onDecideOffer).toHaveBeenCalledWith("offer-4", "accept");
+
+    fireEvent.click(screen.getByRole("button", { name: /Decline/i }));
+    expect(onDecideOffer).toHaveBeenCalledWith("offer-4", "decline");
+
+    rerender(
+      <OfferFlowModal
+        candidate={offerCandidate}
+        offer={{ ...baseOffer, status: "accepted" }}
+        isOpen={true}
+        onClose={vi.fn()}
+        onDecideOffer={onDecideOffer}
+        onConvertToEmployeeClick={onConvertToEmployeeClick}
+      />,
+    );
+
+    const convertBtn = screen.getByRole("button", {
+      name: /Convert to employee/i,
+    });
+    fireEvent.click(convertBtn);
+    expect(onConvertToEmployeeClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits ConvertToEmployeeModal payload prefilled from offer and handles success/error", async () => {
+    const acceptedCandidate: Candidate = {
+      id: "app-4",
+      name: "Margaret Hamilton",
+      role: "Systems Architect",
+      stage: "Offer",
+      score: 98,
+    };
+
+    const acceptedOffer: OfferDetails = {
+      id: "offer-4",
+      applicationId: "app-4",
+      status: "accepted",
+      startDate: "2026-12-10T00:00:00.000Z",
+    };
+
+    const onClose = vi.fn();
+    const onConvertToEmployee = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Convert failed"));
+
+    const { container } = render(
+      <ConvertToEmployeeModal
+        candidate={acceptedCandidate}
+        offer={acceptedOffer}
+        isOpen={true}
+        onClose={onClose}
+        onConvertToEmployee={onConvertToEmployee}
+        managers={[{ id: "mgr-1", name: "Grace Hopper" }]}
+        defaultWorkLocation="Lagos"
+      />,
+    );
+
+    const dateInput = container.querySelector(
+      'input[type="date"]',
+    ) as HTMLInputElement;
+    expect(dateInput.value).toBe("2026-12-10");
+
+    const selects = container.querySelectorAll("select");
+    fireEvent.change(selects[0], { target: { value: "Contract" } });
+    fireEvent.change(selects[1], { target: { value: "mgr-1" } });
+
+    const locationInput = screen.getByPlaceholderText("e.g. Lagos, Remote");
+    fireEvent.change(locationInput, { target: { value: "Abuja" } });
+
+    const checkbox = container.querySelector(
+      'input[type="checkbox"]',
+    ) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
+
+    const submitBtn = screen.getByRole("button", {
+      name: /Convert to employee/i,
+    });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(onConvertToEmployee).toHaveBeenCalledWith({
+        id: "app-4",
+        startDate: "2026-12-10",
+        contractType: "Contract",
+        managerId: "mgr-1",
+        workLocation: "Abuja",
+        needsSystemAccount: false,
+      });
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+
+    onConvertToEmployee.mockResolvedValueOnce({ id: "emp-1" });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {

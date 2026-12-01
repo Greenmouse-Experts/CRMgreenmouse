@@ -237,6 +237,15 @@ export interface CreateOfferPayload {
   [key: string]: any;
 }
 
+export interface ConvertToEmployeePayload {
+  startDate: string;
+  contractType: string;
+  managerId?: string;
+  workLocation?: string;
+  needsSystemAccount?: boolean;
+  [key: string]: any;
+}
+
 const unwrapList = <T>(data: any, keys: string[]): T[] => {
   if (Array.isArray(data)) return data as T[];
   if (Array.isArray(data?.data)) return data.data as T[];
@@ -613,22 +622,22 @@ export const useDecideOffer = () => {
 };
 
 export const useConvertToEmployee = () => {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateRecruitment();
   return useMutation({
     mutationFn: async ({
       id,
       ...payload
-    }: {
-      id: string;
-      startDate: string;
-      contractType: string;
-    }) => {
+    }: { id: string } & ConvertToEmployeePayload) => {
       const { data } = await apiClient.post<any>(
         `/recruitment/applications/${id}/convert`,
         payload,
       );
       return data?.data ?? data;
     },
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
+    },
   });
 };

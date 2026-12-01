@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  findOfferDetailsForApplication,
   findOfferForApplication,
   formatApplicationSource,
   formatVacancySalaryRange,
@@ -128,7 +129,7 @@ describe("recruitment mappers", () => {
     expect(candidate.role).toBe("Backend Engineer");
   });
 
-  it("finds active offer by applicationId from flat or nested offer records", () => {
+  it("finds active offer and offer details by applicationId from flat or nested offer records", () => {
     const offers = [
       {
         id: "offer-old",
@@ -139,7 +140,13 @@ describe("recruitment mappers", () => {
       {
         offer: {
           id: "offer-active",
-          status: "pending",
+          status: "approved",
+          salaryAmount: 450000,
+          salaryCurrency: "NGN",
+          salaryPeriod: "monthly",
+          startDate: "2026-12-15",
+          expiresAt: "2026-12-20",
+          terms: "3-month probation",
           createdAt: "2026-12-01T10:00:00Z",
         },
         application: { id: "app-1" },
@@ -153,7 +160,19 @@ describe("recruitment mappers", () => {
 
     expect(findOfferForApplication(offers, "app-1")).toEqual({
       id: "offer-active",
-      status: "pending",
+      status: "approved",
+    });
+    expect(findOfferDetailsForApplication(offers, "app-1")).toEqual({
+      id: "offer-active",
+      applicationId: "app-1",
+      status: "approved",
+      salaryAmount: 450000,
+      salaryCurrency: "NGN",
+      salaryPeriod: "monthly",
+      startDate: "2026-12-15",
+      expiresAt: "2026-12-20",
+      terms: "3-month probation",
+      createdAt: "2026-12-01T10:00:00Z",
     });
     expect(findOfferForApplication(offers, "app-2")).toEqual({
       id: "offer-other",

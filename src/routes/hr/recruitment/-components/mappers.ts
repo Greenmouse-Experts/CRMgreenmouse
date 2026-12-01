@@ -146,10 +146,23 @@ export function formatApplicationSource(
   return source.replaceAll("_", " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
-export function findOfferForApplication(
+export interface OfferDetails {
+  id: string;
+  applicationId: string;
+  status?: string;
+  salaryAmount?: number;
+  salaryCurrency?: string;
+  salaryPeriod?: string;
+  startDate?: string;
+  expiresAt?: string;
+  terms?: string;
+  createdAt?: string;
+}
+
+export function findOfferDetailsForApplication(
   offers: any[] | undefined,
   applicationId: string,
-): { id: string; status?: string } | null {
+): OfferDetails | null {
   if (!offers?.length || !applicationId) return null;
 
   const matches = offers
@@ -168,7 +181,18 @@ export function findOfferForApplication(
         .trim()
         .toLowerCase();
       const createdAt = offerObj?.createdAt ?? item?.createdAt ?? "";
-      return { offerId, appId, status, createdAt };
+      return {
+        offerId,
+        appId,
+        status,
+        salaryAmount: offerObj?.salaryAmount ?? item?.salaryAmount,
+        salaryCurrency: offerObj?.salaryCurrency ?? item?.salaryCurrency,
+        salaryPeriod: offerObj?.salaryPeriod ?? item?.salaryPeriod,
+        startDate: offerObj?.startDate ?? item?.startDate,
+        expiresAt: offerObj?.expiresAt ?? item?.expiresAt,
+        terms: offerObj?.terms ?? item?.terms,
+        createdAt,
+      };
     })
     .filter((entry) => entry.offerId && entry.appId === applicationId);
 
@@ -193,9 +217,35 @@ export function findOfferForApplication(
     return String(b.createdAt).localeCompare(String(a.createdAt));
   });
 
+  const best = matches[0];
   return {
-    id: String(matches[0].offerId),
-    status: matches[0].status || undefined,
+    id: String(best.offerId),
+    applicationId: String(best.appId),
+    status: best.status || undefined,
+    salaryAmount:
+      typeof best.salaryAmount === "number"
+        ? best.salaryAmount
+        : best.salaryAmount !== undefined && best.salaryAmount !== null
+          ? Number(best.salaryAmount)
+          : undefined,
+    salaryCurrency: best.salaryCurrency || undefined,
+    salaryPeriod: best.salaryPeriod || undefined,
+    startDate: best.startDate || undefined,
+    expiresAt: best.expiresAt || undefined,
+    terms: best.terms || undefined,
+    createdAt: best.createdAt || undefined,
+  };
+}
+
+export function findOfferForApplication(
+  offers: any[] | undefined,
+  applicationId: string,
+): { id: string; status?: string } | null {
+  const details = findOfferDetailsForApplication(offers, applicationId);
+  if (!details) return null;
+  return {
+    id: details.id,
+    status: details.status,
   };
 }
 

@@ -3,10 +3,12 @@ import { Check, ArrowRight, UserCheck, Inbox } from "lucide-react";
 
 interface OfferConversionSectionProps {
   offers: any[];
+  onConvertOffer?: (applicationId: string) => void;
 }
 
 export default function OfferConversionSection({
   offers,
+  onConvertOffer,
 }: OfferConversionSectionProps) {
   const steps = [
     { name: "Generate offer", status: "completed" },
@@ -22,6 +24,9 @@ export default function OfferConversionSection({
       String(offer?.status ?? offer?.decision ?? "").toLowerCase(),
     ),
   );
+
+  const applicationId =
+    acceptedOffer?.applicationId ?? acceptedOffer?.application?.id;
 
   const candidateName =
     acceptedOffer?.candidateName ??
@@ -125,10 +130,24 @@ export default function OfferConversionSection({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onConvertOffer && applicationId && (
+              <button
+                type="button"
+                onClick={() => onConvertOffer(String(applicationId))}
+                className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-4 font-semibold gap-1.5 shadow-sm shadow-primary/20"
+              >
+                <UserCheck className="size-3.5" />
+                <span>Convert to employee</span>
+              </button>
+            )}
             <Link
               to="/hr/onboarding"
-              className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-4  font-semibold gap-1.5 shadow-sm shadow-primary/20"
+              className={`btn btn-sm rounded-xl px-4 font-semibold gap-1.5 ${
+                onConvertOffer && applicationId
+                  ? "btn-outline"
+                  : "bg-primary text-white hover:bg-primary/90 border-0 shadow-sm shadow-primary/20"
+              }`}
             >
               <span>Continue to onboarding</span>
               <ArrowRight className="size-3.5" />

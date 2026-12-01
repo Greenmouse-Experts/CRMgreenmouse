@@ -5,6 +5,7 @@ import PageLoader from "@/components/layout/PageLoader";
 import {
   useArchiveVacancy,
   useCloseVacancy,
+  useConvertToEmployee,
   useCreateOffer,
   useCreateVacancy,
   useDecideOffer,
@@ -20,6 +21,7 @@ import {
   useUnpublishVacancy,
   useUpdateApplicationStage,
   useUpdateVacancy,
+  type ConvertToEmployeePayload,
   type CreateOfferPayload,
   type CreateVacancyPayload,
   type RecruitmentVacancy,
@@ -33,13 +35,15 @@ import VacanciesTable from "./-components/VacanciesTable";
 import OfferConversionSection from "./-components/OfferConversionSection";
 import CreateVacancyModal from "./-components/CreateVacancyModal";
 import CreateOfferModal from "./-components/CreateOfferModal";
+import OfferFlowModal from "./-components/OfferFlowModal";
+import ConvertToEmployeeModal from "./-components/ConvertToEmployeeModal";
 import CandidateDetailModal from "./-components/CandidateDetailModal";
 import ShareVacancyModal from "./-components/ShareVacancyModal";
 import VacancyActionModal, {
   type VacancyLifecycleAction,
 } from "./-components/VacancyActionModal";
 import {
-  findOfferForApplication,
+  findOfferDetailsForApplication,
   toUiCandidate,
   toUiVacancy,
 } from "./-components/mappers";
@@ -78,6 +82,7 @@ function RouteComponent() {
   const updateStageMutation = useUpdateApplicationStage();
   const createOfferMutation = useCreateOffer();
   const decideOfferMutation = useDecideOffer();
+  const convertToEmployeeMutation = useConvertToEmployee();
 
   const [isCreateVacancyOpen, setIsCreateVacancyOpen] = useState(false);
   const [editingVacancy, setEditingVacancy] =
@@ -86,9 +91,10 @@ function RouteComponent() {
     null,
   );
   const [offerTargetId, setOfferTargetId] = useState<string | null>(null);
-  const [approvingCandidateId, setApprovingCandidateId] = useState<
+  const [offerFlowCandidateId, setOfferFlowCandidateId] = useState<
     string | null
   >(null);
+  const [convertTargetId, setConvertTargetId] = useState<string | null>(null);
   const [shareTarget, setShareTarget] = useState<Vacancy | null>(null);
   const [actionTarget, setActionTarget] = useState<{
     vacancy: Vacancy;
@@ -109,6 +115,44 @@ function RouteComponent() {
     () => candidates.find((c) => c.id === offerTargetId) ?? null,
     [candidates, offerTargetId],
   );
+
+  const offerFlowCandidate = useMemo(
+    () => candidates.find((c) => c.id === offerFlowCandidateId) ?? null,
+    [candidates, offerFlowCandidateId],
+  );
+
+  const offerFlowRecord = useMemo(
+    () =>
+      offerFlowCandidate
+        ? findOfferDetailsForApplication(
+            offersQuery.data,
+            offerFlowCandidate.id,
+          )
+        : null,
+    [offersQuery.data, offerFlowCandidate],
+  );
+
+  const convertTarget = useMemo(
+    () => candidates.find((c) => c.id === convertTargetId) ?? null,
+    [candidates, convertTargetId],
+  );
+
+  const convertTargetOffer = useMemo(
+    () =>
+      convertTarget
+        ? findOfferDetailsForApplication(offersQuery.data, convertTarget.id)
+        : null,
+    [offersQuery.data, convertTarget],
+  );
+
+  const offerStatusByCandidateId = useMemo(() => {
+    const map: Record<string, string | undefined> = {};
+    for (const c of candidates) {
+      const offer = findOfferDetailsForApplication(offersQuery.data, c.id);
+      if (offer?.status) map[c.id] = offer.status;
+    }
+    return map;
+  }, [candidates, offersQuery.data]);
 
   const nameLookup = useMemo(() => {
     const map: Record<string, string> = {};
@@ -153,58 +197,45 @@ function RouteComponent() {
             "Approver",
         }));
 
-  const resolveOfferId = (candidateId: string): string | null => {
-    const matchedOffer = findOfferForApplication(offersQuery.data, candidateId);
-    if (matchedOffer?.id) return matchedOffer.id;
-
-    const rawApp = (applicationsQuery.data ?? []).find(
-      (item) => (item?.application?.id ?? item?.id) === candidateId,
-    );
-    const fallbackId =
-      rawApp?.offerId ?? rawApp?.application?.offerId ?? rawApp?.offer?.id;
-    return fallbackId ? String(fallbackId) : null;
-  };
-
   const handleAdvanceStage = async (
     candidateId: string,
     nextStage: PipelineStage,
   ): Promise<boolean> => {
     if (nextStage === "Offer") {
       setSelectedCandidateId(null);
-      setOfferTargetId(candidateId);
+      const existingOffer = findOfferDetailsForApplication(
+        offersQuery.data,
+        candidateId,
+      );
+      if (existingOffer && existingOffer.status !== "declined") {
+        setOfferFlowCandidateId(candidateId);
+      } else {
+        setOfferTargetId(candidateId);
+      }
       return false;
     }
 
     if (nextStage === "Hired") {
-      const offerId = resolveOfferId(candidateId);
-      if (!offerId) {
-        toast.error("No offer found for this candidate", {
-          description: "Create an offer before approving to the final stage.",
-        });
-        return false;
+      setSelectedCandidateId(null);
+      const existingOffer = findOfferDetailsForApplication(
+        offersQuery.data,
+        candidateId,
+      );
+      const normalizedStatus = String(existingOffer?.status ?? "")
+        .trim()
+        .toLowerCase();
+      if (!existingOffer) {
+        toast.info("Create an offer first to enter the offer workflow.");
+        setOfferTargetId(candidateId);
+      } else if (
+        normalizedStatus === "accepted" ||
+        normalizedStatus === "accept"
+      ) {
+        setConvertTargetId(candidateId);
+      } else {
+        setOfferFlowCandidateId(candidateId);
       }
-
-      setApprovingCandidateId(candidateId);
-      try {
-        await toast
-          .promise(
-            decideOfferMutation.mutateAsync({
-              id: offerId,
-              decision: "approve",
-            }),
-            {
-              loading: "Approving offer...",
-              success: "Offer approved and candidate moved to Hired",
-              error: (error) => extract_message(error),
-            },
-          )
-          .unwrap();
-        return true;
-      } catch {
-        return false;
-      } finally {
-        setApprovingCandidateId(null);
-      }
+      return false;
     }
 
     try {
@@ -233,10 +264,60 @@ function RouteComponent() {
   ) => handleAdvanceStage(candidateId, newStage);
 
   const handleCreateOffer = async (payload: CreateOfferPayload) => {
-    return await toast
+    const result = await toast
       .promise(createOfferMutation.mutateAsync(payload), {
         loading: "Creating employment offer...",
-        success: "Offer created and candidate moved to Offer stage",
+        success: "Offer created — continue with approval & sending",
+        error: (error) => extract_message(error),
+      })
+      .unwrap();
+    setOfferTargetId(null);
+    setOfferFlowCandidateId(payload.applicationId);
+    return result;
+  };
+
+  const handleDecideOffer = async (
+    offerId: string,
+    decision: "approve" | "send" | "accept" | "decline",
+  ) => {
+    const labels: Record<
+      typeof decision,
+      { loading: string; success: string }
+    > = {
+      approve: {
+        loading: "Approving offer...",
+        success: "Offer approved — ready to send",
+      },
+      send: {
+        loading: "Sending offer...",
+        success: "Offer sent to candidate",
+      },
+      accept: {
+        loading: "Marking offer accepted...",
+        success: "Offer accepted — ready to convert to employee",
+      },
+      decline: {
+        loading: "Marking offer declined...",
+        success: "Offer declined",
+      },
+    };
+
+    return await toast
+      .promise(decideOfferMutation.mutateAsync({ id: offerId, decision }), {
+        loading: labels[decision].loading,
+        success: labels[decision].success,
+        error: (error) => extract_message(error),
+      })
+      .unwrap();
+  };
+
+  const handleConvertToEmployee = async (
+    payload: { id: string } & ConvertToEmployeePayload,
+  ) => {
+    return await toast
+      .promise(convertToEmployeeMutation.mutateAsync(payload), {
+        loading: "Converting candidate to employee...",
+        success: "Candidate converted to employee!",
         error: (error) => extract_message(error),
       })
       .unwrap();
@@ -393,13 +474,14 @@ function RouteComponent() {
           candidates={candidates}
           onSelectCandidate={(c) => setSelectedCandidateId(c.id)}
           onAdvanceStage={handleAdvanceStage}
+          offerStatusByCandidateId={offerStatusByCandidateId}
           advancingCandidateId={
             updateStageMutation.isPending
               ? updateStageMutation.variables?.id
               : createOfferMutation.isPending
                 ? createOfferMutation.variables?.applicationId
-                : decideOfferMutation.isPending
-                  ? approvingCandidateId
+                : convertToEmployeeMutation.isPending
+                  ? convertToEmployeeMutation.variables?.id
                   : null
           }
         />
@@ -454,7 +536,14 @@ function RouteComponent() {
         />
       </PageLoader>
 
-      <OfferConversionSection offers={offersQuery.data ?? []} />
+      <OfferConversionSection
+        offers={offersQuery.data ?? []}
+        onConvertOffer={(appId) => {
+          setSelectedCandidateId(null);
+          setOfferFlowCandidateId(null);
+          setConvertTargetId(appId);
+        }}
+      />
 
       <CreateVacancyModal
         isOpen={isCreateVacancyOpen}
@@ -487,7 +576,8 @@ function RouteComponent() {
         isUpdatingStage={
           updateStageMutation.isPending ||
           createOfferMutation.isPending ||
-          decideOfferMutation.isPending
+          decideOfferMutation.isPending ||
+          convertToEmployeeMutation.isPending
         }
       />
 
@@ -497,6 +587,40 @@ function RouteComponent() {
         onClose={() => setOfferTargetId(null)}
         onCreateOffer={handleCreateOffer}
         isPending={createOfferMutation.isPending}
+      />
+
+      <OfferFlowModal
+        candidate={offerFlowCandidate}
+        offer={offerFlowRecord}
+        isOpen={Boolean(offerFlowCandidate)}
+        onClose={() => setOfferFlowCandidateId(null)}
+        onDecideOffer={handleDecideOffer}
+        onCreateOfferClick={() => {
+          if (!offerFlowCandidate) return;
+          const id = offerFlowCandidate.id;
+          setOfferFlowCandidateId(null);
+          setOfferTargetId(id);
+        }}
+        onConvertToEmployeeClick={() => {
+          if (!offerFlowCandidate) return;
+          const id = offerFlowCandidate.id;
+          setOfferFlowCandidateId(null);
+          setConvertTargetId(id);
+        }}
+        isPending={
+          decideOfferMutation.isPending || convertToEmployeeMutation.isPending
+        }
+        isLoadingOffer={offersQuery.isLoading || offersQuery.isFetching}
+      />
+
+      <ConvertToEmployeeModal
+        candidate={convertTarget}
+        offer={convertTargetOffer}
+        isOpen={Boolean(convertTarget)}
+        onClose={() => setConvertTargetId(null)}
+        onConvertToEmployee={handleConvertToEmployee}
+        managers={approverOptions}
+        isPending={convertToEmployeeMutation.isPending}
       />
 
       <ShareVacancyModal

@@ -12,6 +12,7 @@ interface CandidatePipelineProps {
     nextStage: PipelineStage,
   ) => Promise<boolean> | void;
   advancingCandidateId?: string | null;
+  offerStatusByCandidateId?: Record<string, string | undefined>;
 }
 
 const getNextStage = (currentStage: PipelineStage): PipelineStage | null => {
@@ -50,11 +51,63 @@ const getAvatarColor = (name: string, index: number) => {
   return avatarColors[(name.charCodeAt(0) + index) % avatarColors.length];
 };
 
+const formatOfferStatusLabel = (status?: string): string | null => {
+  const s = String(status ?? "")
+    .trim()
+    .toLowerCase();
+  if (!s) return null;
+  if (s === "approve" || s === "approved") return "Approved";
+  if (s === "send" || s === "sent") return "Sent";
+  if (s === "accept" || s === "accepted") return "Accepted";
+  if (s === "decline" || s === "declined") return "Declined";
+  return s.replaceAll("_", " ");
+};
+
+const getOfferActionConfig = (offerStatus?: string) => {
+  const s = String(offerStatus ?? "")
+    .trim()
+    .toLowerCase();
+  if (s === "approved" || s === "approve") {
+    return {
+      label: "Send offer",
+      loadingLabel: "Sending...",
+      title: "Offer is approved — open Offer Workflow to send",
+    };
+  }
+  if (s === "sent" || s === "send") {
+    return {
+      label: "Offer decision",
+      loadingLabel: "Updating...",
+      title: "Offer sent — record candidate acceptance or decline",
+    };
+  }
+  if (s === "accepted" || s === "accept") {
+    return {
+      label: "Convert to employee",
+      loadingLabel: "Converting...",
+      title: "Offer accepted — convert candidate to employee",
+    };
+  }
+  if (s === "declined" || s === "decline") {
+    return {
+      label: "Offer declined",
+      loadingLabel: "Updating...",
+      title: "Offer declined — open Offer Workflow to create a new offer",
+    };
+  }
+  return {
+    label: "Approve offer",
+    loadingLabel: "Approving...",
+    title: "Open Offer Workflow to approve and send offer",
+  };
+};
+
 export default function CandidatePipeline({
   candidates,
   onSelectCandidate,
   onAdvanceStage,
   advancingCandidateId,
+  offerStatusByCandidateId,
 }: CandidatePipelineProps) {
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -97,11 +150,24 @@ export default function CandidatePipeline({
     {
       key: "stage",
       label: "Stage",
-      render: (_, candidate) => (
-        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-base-200/80 border border-base-300/80 text-base-content/80">
-          {candidate.stage}
-        </span>
-      ),
+      render: (_, candidate) => {
+        const offerStatusLabel =
+          candidate.stage === "Offer"
+            ? formatOfferStatusLabel(offerStatusByCandidateId?.[candidate.id])
+            : null;
+        return (
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-base-200/80 border border-base-300/80 text-base-content/80">
+              {candidate.stage}
+            </span>
+            {offerStatusLabel && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20 capitalize">
+                {offerStatusLabel}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "score",
@@ -148,9 +214,12 @@ export default function CandidatePipeline({
 
         const isAdvancing = advancingCandidateId === candidate.id;
         const isDisabled = Boolean(advancingCandidateId);
-        const isOfferStep = nextStage === "Offer";
-        const isApproveOfferStep =
+        const isOfferCreateStep = nextStage === "Offer";
+        const isOfferFlowStep =
           candidate.stage === "Offer" && nextStage === "Hired";
+        const offerAction = isOfferFlowStep
+          ? getOfferActionConfig(offerStatusByCandidateId?.[candidate.id])
+          : null;
 
         return (
           <button
@@ -162,10 +231,10 @@ export default function CandidatePipeline({
             }}
             className="btn btn-ghost btn-sm text-base-content/80 hover:text-primary hover:bg-primary/10 rounded-lg px-2 py-1 flex items-center gap-1 disabled:opacity-50"
             title={
-              isOfferStep
+              isOfferCreateStep
                 ? "Create offer"
-                : isApproveOfferStep
-                  ? "Approve offer to move to Hired"
+                : offerAction
+                  ? offerAction.title
                   : `Advance to ${nextStage}`
             }
           >
@@ -176,14 +245,10 @@ export default function CandidatePipeline({
             )}
             <span>
               {isAdvancing
-                ? isApproveOfferStep
-                  ? "Approving..."
-                  : "Advancing..."
-                : isOfferStep
+                ? (offerAction?.loadingLabel ?? "Advancing...")
+                : isOfferCreateStep
                   ? "Create offer"
-                  : isApproveOfferStep
-                    ? "Approve offer"
-                    : "Advance"}
+                  : (offerAction?.label ?? "Advance")}
             </span>
           </button>
         );

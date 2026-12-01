@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import {
-  CalendarCheck2,
   CircleAlert,
   FileText,
   UserPlus,
@@ -109,7 +108,6 @@ export default function HrDashboard() {
   const applicants = Number(
     recruitmentRaw.applicants ?? recruitmentRaw.applicantCount ?? 0,
   );
-  const pipeline = recruitmentRaw.pipeline ?? [];
 
   const milestones = milestonesQuery.data ?? [];
   const upcomingBirthdays = milestones.filter((m) =>
@@ -136,22 +134,6 @@ export default function HrDashboard() {
     return { name: deptName, employees: count };
   });
 
-  const pendingApprovals = leaveRequests
-    .filter(
-      (l) =>
-        String(l.status) === "Pending Manager Approval" ||
-        String(l.status) === "Pending HR Approval",
-    )
-    .slice(0, 5)
-    .map((l) => ({
-      type: "Leave",
-      person: l.emp ?? "Employee",
-      detail: `${String(l.type)} · ${l.from ?? ""}–${l.to ?? ""}`,
-      age: l.startDate ?? "",
-      path: hrPaths.leave,
-      icon: <CalendarCheck2 className="size-4" />,
-    }));
-
   const headcountData: Array<{ month: string; employees: number }> = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(today);
@@ -166,21 +148,6 @@ export default function HrDashboard() {
     }).length;
     headcountData.push({ month: mLabel, employees: count });
   }
-
-  const recruitmentStages: Array<{ name: string; count: number }> =
-    pipeline.map((stage: any) => ({
-      name: String(stage.stage ?? "Unknown"),
-      count: Number(stage.count ?? 0),
-    }));
-
-  const attendanceData = [...(attendanceSummary?.dailyAttendance ?? [])]
-    .sort((a, b) => (a.dayOfWeek ?? 0) - (b.dayOfWeek ?? 0))
-    .map((item) => ({
-      day: item.day,
-      averagePresent: Number(item.averagePresent ?? 0),
-      averageLate: Number(item.averageLate ?? 0),
-      averageAbsent: Number(item.averageAbsent ?? 0),
-    }));
 
   const isLoading =
     hrDashboardQuery.isLoading ||
@@ -274,13 +241,7 @@ export default function HrDashboard() {
         departmentData={departmentData}
       />
 
-      <OperationsRow
-        pendingApprovals={pendingApprovals}
-        attendanceMetrics={attendanceMetrics}
-        attendanceData={attendanceData}
-        openVacancies={openVacancies}
-        recruitmentStages={recruitmentStages}
-      />
+      <OperationsRow />
 
       <ActivityMilestonesRow
         milestones={milestones}
