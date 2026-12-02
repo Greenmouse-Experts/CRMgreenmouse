@@ -10,9 +10,12 @@ export default function HomeNav() {
   const location = useLocation();
   const pathname = location.pathname;
 
+  const userType = user?.user.userType;
   const dash_route = user?.user.userType.includes("admin")
     ? "/admin"
-    : "/tenant";
+    : userType?.includes("tenant")
+      ? "/tenant"
+      : "/staff";
 
   useEffect(() => {
     if (!isOpen) return;

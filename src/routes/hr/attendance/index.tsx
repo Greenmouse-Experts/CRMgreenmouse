@@ -479,14 +479,14 @@ function RouteComponent() {
             <span>Request correction</span>
           </button>
 
-          <button
+          {/*<button
             type="button"
             onClick={() => setIsClockModalOpen(true)}
             className="btn btn-sm btn-outline border-primary/35 text-primary hover:bg-primary hover:text-white hover:border-primary rounded-xl px-4 font-medium gap-1.5"
           >
             <Users className="size-4" />
             <span>Staff clock in/out</span>
-          </button>
+          </button>*/}
 
           {hasOpenShiftToday ? (
             <button

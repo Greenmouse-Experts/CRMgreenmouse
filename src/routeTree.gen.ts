@@ -112,6 +112,7 @@ import { Route as StaffSettingsThemeIndexRouteImport } from './routes/staff/sett
 import { Route as StaffSettingsSecurityIndexRouteImport } from './routes/staff/settings/security/index'
 import { Route as StaffSettingsProfileIndexRouteImport } from './routes/staff/settings/profile/index'
 import { Route as StaffSettingsNotificationsIndexRouteImport } from './routes/staff/settings/notifications.index'
+import { Route as StaffSelfServicePayslipIndexRouteImport } from './routes/staff/self-service/$payslip.index'
 import { Route as HrSettingsThemeIndexRouteImport } from './routes/hr/settings/theme/index'
 import { Route as HrSettingsSecurityIndexRouteImport } from './routes/hr/settings/security/index'
 import { Route as HrSettingsProfileIndexRouteImport } from './routes/hr/settings/profile/index'
@@ -694,6 +695,12 @@ const StaffSettingsNotificationsIndexRoute =
     path: '/notifications/',
     getParentRoute: () => StaffSettingsRouteRoute,
   } as any)
+const StaffSelfServicePayslipIndexRoute =
+  StaffSelfServicePayslipIndexRouteImport.update({
+    id: '/self-service/$payslip/',
+    path: '/self-service/$payslip/',
+    getParentRoute: () => StaffRouteRoute,
+  } as any)
 const HrSettingsThemeIndexRoute = HrSettingsThemeIndexRouteImport.update({
   id: '/theme/',
   path: '/theme/',
@@ -1066,6 +1073,7 @@ export interface FileRoutesByFullPath {
   '/hr/settings/profile': typeof HrSettingsProfileIndexRoute
   '/hr/settings/security': typeof HrSettingsSecurityIndexRoute
   '/hr/settings/theme': typeof HrSettingsThemeIndexRoute
+  '/staff/self-service/$payslip': typeof StaffSelfServicePayslipIndexRoute
   '/staff/settings/notifications': typeof StaffSettingsNotificationsIndexRoute
   '/staff/settings/profile': typeof StaffSettingsProfileIndexRoute
   '/staff/settings/security': typeof StaffSettingsSecurityIndexRoute
@@ -1206,6 +1214,7 @@ export interface FileRoutesByTo {
   '/hr/settings/profile': typeof HrSettingsProfileIndexRoute
   '/hr/settings/security': typeof HrSettingsSecurityIndexRoute
   '/hr/settings/theme': typeof HrSettingsThemeIndexRoute
+  '/staff/self-service/$payslip': typeof StaffSelfServicePayslipIndexRoute
   '/staff/settings/notifications': typeof StaffSettingsNotificationsIndexRoute
   '/staff/settings/profile': typeof StaffSettingsProfileIndexRoute
   '/staff/settings/security': typeof StaffSettingsSecurityIndexRoute
@@ -1358,6 +1367,7 @@ export interface FileRoutesById {
   '/hr/settings/profile/': typeof HrSettingsProfileIndexRoute
   '/hr/settings/security/': typeof HrSettingsSecurityIndexRoute
   '/hr/settings/theme/': typeof HrSettingsThemeIndexRoute
+  '/staff/self-service/$payslip/': typeof StaffSelfServicePayslipIndexRoute
   '/staff/settings/notifications/': typeof StaffSettingsNotificationsIndexRoute
   '/staff/settings/profile/': typeof StaffSettingsProfileIndexRoute
   '/staff/settings/security/': typeof StaffSettingsSecurityIndexRoute
@@ -1511,6 +1521,7 @@ export interface FileRouteTypes {
     | '/hr/settings/profile'
     | '/hr/settings/security'
     | '/hr/settings/theme'
+    | '/staff/self-service/$payslip'
     | '/staff/settings/notifications'
     | '/staff/settings/profile'
     | '/staff/settings/security'
@@ -1651,6 +1662,7 @@ export interface FileRouteTypes {
     | '/hr/settings/profile'
     | '/hr/settings/security'
     | '/hr/settings/theme'
+    | '/staff/self-service/$payslip'
     | '/staff/settings/notifications'
     | '/staff/settings/profile'
     | '/staff/settings/security'
@@ -1802,6 +1814,7 @@ export interface FileRouteTypes {
     | '/hr/settings/profile/'
     | '/hr/settings/security/'
     | '/hr/settings/theme/'
+    | '/staff/self-service/$payslip/'
     | '/staff/settings/notifications/'
     | '/staff/settings/profile/'
     | '/staff/settings/security/'
@@ -2593,6 +2606,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSettingsNotificationsIndexRouteImport
       parentRoute: typeof StaffSettingsRouteRoute
     }
+    '/staff/self-service/$payslip/': {
+      id: '/staff/self-service/$payslip/'
+      path: '/self-service/$payslip'
+      fullPath: '/staff/self-service/$payslip'
+      preLoaderRoute: typeof StaffSelfServicePayslipIndexRouteImport
+      parentRoute: typeof StaffRouteRoute
+    }
     '/hr/settings/theme/': {
       id: '/hr/settings/theme/'
       path: '/theme'
@@ -3120,6 +3140,7 @@ interface StaffRouteRouteChildren {
   StaffStaffsIndexRoute: typeof StaffStaffsIndexRoute
   StaffTasksIndexRoute: typeof StaffTasksIndexRoute
   StaffTrainingIndexRoute: typeof StaffTrainingIndexRoute
+  StaffSelfServicePayslipIndexRoute: typeof StaffSelfServicePayslipIndexRoute
 }
 
 const StaffRouteRouteChildren: StaffRouteRouteChildren = {
@@ -3136,6 +3157,7 @@ const StaffRouteRouteChildren: StaffRouteRouteChildren = {
   StaffStaffsIndexRoute: StaffStaffsIndexRoute,
   StaffTasksIndexRoute: StaffTasksIndexRoute,
   StaffTrainingIndexRoute: StaffTrainingIndexRoute,
+  StaffSelfServicePayslipIndexRoute: StaffSelfServicePayslipIndexRoute,
 }
 
 const StaffRouteRouteWithChildren = StaffRouteRoute._addFileChildren(
