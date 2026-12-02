@@ -44,6 +44,7 @@ export default function OfferConversionSection({
     acceptedOffer?.vacancyTitle ??
     acceptedOffer?.application?.jobTitle;
 
+  return <></>;
   return (
     <div className="card bg-base-100 border border-base-200 shadow-sm p-4 sm:p-6 space-y-5">
       <div>
