@@ -6,20 +6,76 @@ export interface AttendanceDashboard {
   [key: string]: any;
 }
 
+export type DerivedAttendanceStatus =
+  | "Clocked In"
+  | "Clocked Out"
+  | "Missed Clock Out"
+  | "Present"
+  | "Late"
+  | "Absent"
+  | "Half-day";
+
 export interface AttendanceRecordApi {
   id: string;
   staffId?: string;
   staff?: { id?: string; firstName?: string; lastName?: string; name?: string };
   staffName?: string;
   date?: string;
-  clockInAt?: string;
-  clockOutAt?: string;
-  status?: string;
+  clockInAt?: string | null;
+  clockOutAt?: string | null;
+  markedAbsentAt?: string | null;
+  absenceReason?: string | null;
+  status?: string | null;
   shift?: { id?: string; name?: string } | string;
   workMode?: string;
   location?: string;
   [key: string]: any;
 }
+
+const EXPLICIT_ATTENDANCE_STATUS_MAP: Record<string, DerivedAttendanceStatus> =
+  {
+    present: "Present",
+    late: "Late",
+    absent: "Absent",
+    half_day: "Half-day",
+    halfday: "Half-day",
+    missed_clock_out: "Missed Clock Out",
+  };
+
+export const deriveAttendanceStatus = (
+  raw: Pick<
+    AttendanceRecordApi,
+    "status" | "absenceReason" | "markedAbsentAt" | "clockInAt" | "clockOutAt"
+  >,
+): DerivedAttendanceStatus => {
+  const absenceReasonKey = raw.absenceReason?.trim().toLowerCase();
+  const statusKey = raw.status?.trim().toLowerCase();
+
+  if (
+    absenceReasonKey === "missed_clock_out" ||
+    statusKey === "missed_clock_out"
+  ) {
+    return "Missed Clock Out";
+  }
+
+  if (statusKey && EXPLICIT_ATTENDANCE_STATUS_MAP[statusKey]) {
+    return EXPLICIT_ATTENDANCE_STATUS_MAP[statusKey];
+  }
+
+  if (raw.markedAbsentAt) {
+    return "Absent";
+  }
+
+  if (raw.clockInAt && raw.clockOutAt) {
+    return "Clocked Out";
+  }
+
+  if (raw.clockInAt) {
+    return "Clocked In";
+  }
+
+  return "Absent";
+};
 
 export interface CorrectionApi {
   id: string;

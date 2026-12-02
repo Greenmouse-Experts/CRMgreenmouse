@@ -14,12 +14,12 @@ import AssignShiftModal from "./-components/AssignShiftModal";
 import { correctionLabel } from "./-components/attendanceData";
 import type {
   AttendanceRecord,
-  AttendanceStatus,
   CorrectionRequest,
   CorrectionStatus,
   StaffSelectOption,
 } from "./-components/types";
 import {
+  deriveAttendanceStatus,
   useAssignShift,
   useAssignShiftToUnassigned,
   useAttendanceDashboard,
@@ -55,14 +55,6 @@ export const Route = createFileRoute("/hr/attendance/")({
 
 const UNKNOWN = "—";
 
-const STATUS_MAP: Record<string, AttendanceStatus> = {
-  present: "Present",
-  late: "Late",
-  absent: "Absent",
-  half_day: "Half-day",
-  halfday: "Half-day",
-};
-
 const CORRECTION_STATUS_MAP: Record<string, CorrectionStatus> = {
   pending: "Pending",
   approved: "Approved",
@@ -78,7 +70,7 @@ const formatTime = (value?: string | null) => {
     : date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 };
 
-const formatDate = (value?: string) => {
+const formatDate = (value?: string | null) => {
   if (!value) return UNKNOWN;
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -237,35 +229,28 @@ function RouteComponent() {
 
   const logs = useMemo<AttendanceRecord[]>(() => {
     return (recordsQuery.data ?? []).map((raw: AttendanceRecordApi) => {
-      const statusKey = raw.status?.toLowerCase();
       const resolvedName =
         staffNameMap.get(raw.staffId ?? "") ||
         (staffName(raw) !== UNKNOWN ? staffName(raw) : undefined) ||
         (raw.staffId ? `Staff (${raw.staffId.slice(0, 8)})` : UNKNOWN);
 
-      const derivedStatus: AttendanceStatus =
-        (statusKey && STATUS_MAP[statusKey]) ||
-        (raw.clockInAt && raw.clockOutAt
-          ? "Clocked Out"
-          : raw.clockInAt
-            ? "Clocked In"
-            : "Absent");
-
       const shiftName =
         typeof raw.shift === "string" ? raw.shift : raw.shift?.name;
+
+      const rawDate = raw.date ?? raw.clockInAt ?? undefined;
 
       return {
         id: raw.id,
         staffId: raw.staffId ?? "",
         name: resolvedName,
-        date: formatDate(raw.date ?? raw.clockInAt),
-        rawDate: raw.date ?? raw.clockInAt,
+        date: formatDate(rawDate),
+        rawDate,
         rawClockInAt: raw.clockInAt ?? null,
         rawClockOutAt: raw.clockOutAt ?? null,
         clockInAt: formatTime(raw.clockInAt),
         clockOutAt: formatTime(raw.clockOutAt),
         shiftName,
-        status: derivedStatus,
+        status: deriveAttendanceStatus(raw),
       };
     });
   }, [recordsQuery.data, staffNameMap]);
@@ -286,7 +271,11 @@ function RouteComponent() {
       const openRecord =
         overview.openRecord ?? overview.currentRecord ?? overview.activeRecord;
       if (openRecord && typeof openRecord === "object") {
-        return Boolean(openRecord.clockInAt) && !openRecord.clockOutAt;
+        return (
+          Boolean(openRecord.clockInAt) &&
+          !openRecord.clockOutAt &&
+          !openRecord.markedAbsentAt
+        );
       }
     }
     return Boolean(
@@ -297,7 +286,8 @@ function RouteComponent() {
         return (
           (!r.date || todayDates.has(recordDate)) &&
           Boolean(r.clockInAt) &&
-          !r.clockOutAt
+          !r.clockOutAt &&
+          !r.markedAbsentAt
         );
       }),
     );

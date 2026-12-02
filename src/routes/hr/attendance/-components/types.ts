@@ -1,10 +1,6 @@
-export type AttendanceStatus =
-  | "Clocked In"
-  | "Clocked Out"
-  | "Present"
-  | "Late"
-  | "Absent"
-  | "Half-day";
+import type { DerivedAttendanceStatus } from "@/api/attendanceApi";
+
+export type AttendanceStatus = DerivedAttendanceStatus;
 
 export type CorrectionStatus = "Pending" | "Approved" | "Rejected";
 

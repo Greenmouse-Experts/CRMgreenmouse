@@ -28,11 +28,19 @@ describe("computePersonalAttendanceStats", () => {
         staffId: "staff-1",
         clockInAt: "2026-11-26T09:00:00.000Z",
       },
+      {
+        id: "5",
+        staffId: "staff-1",
+        clockInAt: "2026-12-01T08:56:02.182Z",
+        clockOutAt: null,
+        markedAbsentAt: "2026-12-02T15:21:59.745Z",
+        absenceReason: "missed_clock_out",
+      },
     ]);
 
     expect(stats.presentCount).toBe(3);
     expect(stats.lateCount).toBe(1);
-    expect(stats.absentCount).toBe(1);
+    expect(stats.absentCount).toBe(2);
     expect(stats.totalHours).toBe(15.5);
   });
 

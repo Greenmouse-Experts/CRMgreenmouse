@@ -13,8 +13,14 @@ export function computePersonalAttendanceStats(records: AttendanceRecordApi[]) {
   let totalMs = 0;
 
   for (const record of records) {
-    const status = record.status?.toLowerCase();
-    if (status === "absent") {
+    const status = record.status?.trim().toLowerCase();
+    const absenceReason = record.absenceReason?.trim().toLowerCase();
+    if (
+      status === "absent" ||
+      status === "missed_clock_out" ||
+      absenceReason === "missed_clock_out" ||
+      Boolean(record.markedAbsentAt)
+    ) {
       absentCount += 1;
     } else if (status === "late") {
       lateCount += 1;

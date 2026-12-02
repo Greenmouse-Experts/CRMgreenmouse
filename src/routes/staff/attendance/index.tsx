@@ -9,11 +9,11 @@ import RequestCorrectionModal from "./-components/RequestCorrectionModal";
 import { correctionLabel } from "./-components/attendanceData";
 import type {
   AttendanceRecord,
-  AttendanceStatus,
   CorrectionRequest,
   CorrectionStatus,
 } from "./-components/types";
 import {
+  deriveAttendanceStatus,
   useAttendanceRecords,
   useClockIn,
   useClockOut,
@@ -33,14 +33,6 @@ export const Route = createFileRoute("/staff/attendance/")({
 });
 
 const UNKNOWN = "—";
-
-const STATUS_MAP: Record<string, AttendanceStatus> = {
-  present: "Present",
-  late: "Late",
-  absent: "Absent",
-  half_day: "Half-day",
-  halfday: "Half-day",
-};
 
 const CORRECTION_STATUS_MAP: Record<string, CorrectionStatus> = {
   pending: "Pending",
@@ -141,17 +133,8 @@ function RouteComponent() {
 
   const logs = useMemo<AttendanceRecord[]>(() => {
     return personalRecords.map((raw: AttendanceRecordApi) => {
-      const statusKey = raw.status?.toLowerCase();
       const resolvedName =
         (staffName(raw) !== UNKNOWN ? staffName(raw) : undefined) || selfName;
-
-      const derivedStatus: AttendanceStatus =
-        (statusKey && STATUS_MAP[statusKey]) ||
-        (raw.clockInAt && raw.clockOutAt
-          ? "Clocked Out"
-          : raw.clockInAt
-            ? "Clocked In"
-            : "Absent");
 
       return {
         id: raw.id,
@@ -161,7 +144,7 @@ function RouteComponent() {
         rawDate: raw.date,
         clockInAt: formatTime(raw.clockInAt),
         clockOutAt: formatTime(raw.clockOutAt),
-        status: derivedStatus,
+        status: deriveAttendanceStatus(raw),
       };
     });
   }, [personalRecords, selfName, currentUserId]);
@@ -181,7 +164,8 @@ function RouteComponent() {
           (r) =>
             (!r.date || todayDates.has(String(r.date).slice(0, 10))) &&
             Boolean(r.clockInAt) &&
-            !r.clockOutAt,
+            !r.clockOutAt &&
+            !r.markedAbsentAt,
         ),
       ),
     [personalRecords, currentUserId, todayDates],

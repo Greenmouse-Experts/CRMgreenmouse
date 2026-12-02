@@ -26,6 +26,7 @@ export default function TodayAttendanceLog({
         log.name.toLowerCase().includes(q) ||
         log.staffId.toLowerCase().includes(q) ||
         log.date.toLowerCase().includes(q) ||
+        log.status.toLowerCase().includes(q) ||
         (log.shiftName?.toLowerCase().includes(q) ?? false)
       );
     }
@@ -56,6 +57,13 @@ export default function TodayAttendanceLog({
           <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700 border border-slate-200">
             <span className="size-1.5 rounded-full bg-slate-500" />
             Clocked Out
+          </span>
+        );
+      case "Missed Clock Out":
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-0.5 text-sm font-semibold text-orange-700 border border-orange-200">
+            <span className="size-1.5 rounded-full bg-orange-500" />
+            Missed Clock Out
           </span>
         );
       case "Late":
@@ -132,7 +140,11 @@ export default function TodayAttendanceLog({
             key: "clock-out",
             label: "Clock out",
             disabled: (log: AttendanceRecord) =>
-              !log.staffId || Boolean(log.rawClockOutAt) || !log.rawClockInAt,
+              !log.staffId ||
+              Boolean(log.rawClockOutAt) ||
+              !log.rawClockInAt ||
+              log.status === "Missed Clock Out" ||
+              log.status === "Absent",
             action: (log: AttendanceRecord) => {
               if (log.staffId) onClockOut(log.staffId);
             },
@@ -182,6 +194,7 @@ export default function TodayAttendanceLog({
             <option value="All">All Statuses</option>
             <option value="Clocked In">Clocked In</option>
             <option value="Clocked Out">Clocked Out</option>
+            <option value="Missed Clock Out">Missed Clock Out</option>
             <option value="Present">Present</option>
             <option value="Late">Late</option>
             <option value="Absent">Absent</option>
