@@ -50,13 +50,6 @@ const CONTROLLED_TRANSITIONS: Record<string, TransitionOption[]> = {
       description: "Temporarily suspend the active employee.",
       endpointNote: "POST /v1/employees/:id/suspend",
     },
-    {
-      target: "notice_period",
-      label: "Notice Period",
-      description:
-        "Place the employee into notice period following resignation.",
-      endpointNote: "PATCH /v1/employees/:id",
-    },
   ],
   suspended: [
     {
