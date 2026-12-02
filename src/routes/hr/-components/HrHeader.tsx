@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getUnreadCount } from "@/api/notifications-api";
 import { useAuth } from "@/store/authStore";
 import TenantUserProfile from "@/routes/tenant/-components/TenantUserProfile";
+import { isHrAccount } from "@/components/RestrictPage";
 
 export default function HrHeader() {
   const [auth] = useAuth();
@@ -24,9 +25,7 @@ export default function HrHeader() {
         <Menu />
       </label>
       <h2 className="text-current/80 font-semibold text-md md:text-xl">
-        {!auth?.user.role?.name.includes("hr")
-          ? "Employee Portal"
-          : "HR Dashboard"}
+        {isHrAccount(auth) ? "HR Dashboard" : "Employee Portal"}
       </h2>
       <div className="ml-auto flex items-center gap-2">
         <Link

@@ -13,6 +13,7 @@ import {
   type AuthUser,
 } from "@/store/authStore";
 import AuthLayout from "../-components/AuthLayout";
+import { isHrAccount } from "@/components/RestrictPage";
 
 export const Route = createFileRoute("/auth/staff/")({
   component: RouteComponent,
@@ -49,7 +50,7 @@ function RouteComponent() {
       const current_user = res as AuthUser;
       const roleName = current_user.user.role?.name?.toLowerCase() ?? "";
       const userType = current_user.user.userType?.toLowerCase() ?? "";
-      if (roleName === "hr" || userType.includes("hr")) {
+      if (isHrAccount(current_user)) {
         return nav({ to: "/hr" });
       }
       if (roleName === "staff" || userType.includes("staff")) {

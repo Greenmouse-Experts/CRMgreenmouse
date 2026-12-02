@@ -50,13 +50,6 @@ export default function TodayAttendanceLog({ logs }: TodayAttendanceLogProps) {
             Clocked Out
           </span>
         );
-      case "Missed Clock Out":
-        return (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-0.5 text-sm font-semibold text-orange-700 border border-orange-200">
-            <span className="size-1.5 rounded-full bg-orange-500" />
-            Missed Clock Out
-          </span>
-        );
       case "Late":
         return (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-sm font-semibold text-amber-700 border border-amber-200">
@@ -147,7 +140,6 @@ export default function TodayAttendanceLog({ logs }: TodayAttendanceLogProps) {
             <option value="All">All Statuses</option>
             <option value="Clocked In">Clocked In</option>
             <option value="Clocked Out">Clocked Out</option>
-            <option value="Missed Clock Out">Missed Clock Out</option>
             <option value="Present">Present</option>
             <option value="Late">Late</option>
             <option value="Absent">Absent</option>

@@ -13,7 +13,7 @@ describe("deriveAttendanceStatus", () => {
     ).toBe("Clocked In");
   });
 
-  it("returns 'Missed Clock Out' when absenceReason is missed_clock_out", () => {
+  it("returns 'Absent' when absenceReason is missed_clock_out", () => {
     expect(
       deriveAttendanceStatus({
         clockInAt: "2026-12-01T08:56:02.182Z",
@@ -21,7 +21,7 @@ describe("deriveAttendanceStatus", () => {
         markedAbsentAt: "2026-12-02T15:21:59.745Z",
         absenceReason: "missed_clock_out",
       }),
-    ).toBe("Missed Clock Out");
+    ).toBe("Absent");
   });
 
   it("returns 'Clocked Out' when both clockInAt and clockOutAt are present", () => {

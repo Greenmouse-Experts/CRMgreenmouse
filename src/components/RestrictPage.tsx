@@ -9,6 +9,19 @@ interface RestrictPageProps {
   children: ReactNode;
 }
 
+const HR_VALUE_PATTERN = /(?:^|[\s_-])hr(?:$|[\s_-])|human[\s_-]*resources?/i;
+
+export function isHrIdentifier(value?: string | null): boolean {
+  if (!value) return false;
+  return HR_VALUE_PATTERN.test(value.trim());
+}
+
+export function isHrAccount(auth: AuthUser | null | undefined): boolean {
+  const user = auth?.user;
+  if (!user) return false;
+  return isHrIdentifier(user.role?.name) || isHrIdentifier(user.userType);
+}
+
 export function resolveAccountPortalType(
   auth: AuthUser | null | undefined,
 ): string | null {
@@ -18,7 +31,7 @@ export function resolveAccountPortalType(
   const roleName = user.role?.name?.trim().toLowerCase() ?? "";
   const userType = user.userType?.trim().toLowerCase() ?? "";
 
-  if (roleName === "hr" || userType.includes("hr")) {
+  if (isHrAccount(auth)) {
     return "hr";
   }
   if (roleName === "staff" || userType.includes("staff")) {

@@ -25,7 +25,7 @@ import { get_user_value } from "@/store/authStore";
 import { toast } from "sonner";
 import HrHeader from "./-components/HrHeader";
 import { useDashboardTheme } from "@/helpers/dashboardTheme";
-import RestrictPage from "@/components/RestrictPage";
+import RestrictPage, { isHrAccount } from "@/components/RestrictPage";
 
 interface Links {
   path: string;
@@ -221,13 +221,7 @@ export const Route = createFileRoute("/hr")({
         to: "/auth/login",
       });
     const userType = auth.user.userType?.toLowerCase() ?? "";
-    const roleName = auth.user.role?.name?.toLowerCase() ?? "";
-    if (
-      userType !== "tenant" &&
-      userType !== "staff" &&
-      roleName !== "hr" &&
-      !userType.includes("hr")
-    ) {
+    if (userType !== "tenant" && userType !== "staff" && !isHrAccount(auth)) {
       toast.info("wrong dashboard");
       return redirect({
         to: "/auth/login",

@@ -9,7 +9,6 @@ export interface AttendanceDashboard {
 export type DerivedAttendanceStatus =
   | "Clocked In"
   | "Clocked Out"
-  | "Missed Clock Out"
   | "Present"
   | "Late"
   | "Absent"
@@ -39,7 +38,7 @@ const EXPLICIT_ATTENDANCE_STATUS_MAP: Record<string, DerivedAttendanceStatus> =
     absent: "Absent",
     half_day: "Half-day",
     halfday: "Half-day",
-    missed_clock_out: "Missed Clock Out",
+    missed_clock_out: "Absent",
   };
 
 export const deriveAttendanceStatus = (
@@ -53,17 +52,14 @@ export const deriveAttendanceStatus = (
 
   if (
     absenceReasonKey === "missed_clock_out" ||
-    statusKey === "missed_clock_out"
+    statusKey === "missed_clock_out" ||
+    Boolean(raw.markedAbsentAt)
   ) {
-    return "Missed Clock Out";
+    return "Absent";
   }
 
   if (statusKey && EXPLICIT_ATTENDANCE_STATUS_MAP[statusKey]) {
     return EXPLICIT_ATTENDANCE_STATUS_MAP[statusKey];
-  }
-
-  if (raw.markedAbsentAt) {
-    return "Absent";
   }
 
   if (raw.clockInAt && raw.clockOutAt) {

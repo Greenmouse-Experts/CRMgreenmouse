@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RestrictPage, {
   getDefaultDashboardRoute,
   isAccountAllowed,
+  isHrAccount,
+  isHrIdentifier,
   resolveAccountPortalType,
 } from "./RestrictPage";
 import { useAuth, type AuthUser } from "@/store/authStore";
@@ -39,9 +41,40 @@ describe("RestrictPage access rules", () => {
     vi.mocked(useAuth).mockReset();
   });
 
+  it("matches all casings of HR and Human Resource(s)", () => {
+    for (const label of [
+      "hr",
+      "HR",
+      "Hr",
+      "hR",
+      "HR Manager",
+      "hr_lead",
+      "Human Resource",
+      "human resource",
+      "HUMAN RESOURCE",
+      "Human Resources",
+      "human resources",
+      "human_resource",
+      "human-resources",
+    ]) {
+      expect(isHrIdentifier(label)).toBe(true);
+      expect(isHrAccount(makeAuth("staff", label))).toBe(true);
+      expect(resolveAccountPortalType(makeAuth("staff", label))).toBe("hr");
+      expect(isAccountAllowed(makeAuth("staff", label), ["tenant", "hr"])).toBe(
+        true,
+      );
+      expect(isAccountAllowed(makeAuth("staff", label), "staff")).toBe(false);
+    }
+
+    expect(isHrIdentifier("Sales")).toBe(false);
+    expect(isHrIdentifier("Staff")).toBe(false);
+    expect(isHrIdentifier("Chronic Care")).toBe(false);
+  });
+
   it("resolves HR, staff, tenant, and admin portal types like auth/staff login", () => {
     expect(resolveAccountPortalType(makeAuth("staff", "HR"))).toBe("hr");
     expect(resolveAccountPortalType(makeAuth("hr"))).toBe("hr");
+    expect(resolveAccountPortalType(makeAuth("Human Resource"))).toBe("hr");
     expect(resolveAccountPortalType(makeAuth("staff", "staff"))).toBe("staff");
     expect(resolveAccountPortalType(makeAuth("staff", "Developer"))).toBe(
       "staff",
@@ -56,6 +89,9 @@ describe("RestrictPage access rules", () => {
     expect(isAccountAllowed(makeAuth("staff", "hr"), ["tenant", "hr"])).toBe(
       true,
     );
+    expect(
+      isAccountAllowed(makeAuth("staff", "Human Resource"), ["tenant", "hr"]),
+    ).toBe(true);
     expect(isAccountAllowed(makeAuth("hr"), ["tenant", "hr"])).toBe(true);
 
     expect(isAccountAllowed(makeAuth("staff", "staff"), ["tenant", "hr"])).toBe(
