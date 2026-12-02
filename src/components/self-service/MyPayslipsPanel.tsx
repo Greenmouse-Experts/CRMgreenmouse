@@ -1,23 +1,13 @@
+import type { MyPayrollOverview, PayrollCompensation } from "@/api/payrollApi";
 import PayslipsTable from "@/routes/staff/self-service/-components/PayslipsTable";
 import { formatCurrency } from "@/routes/staff/self-service/-components/selfServiceData";
 import type { Payslip } from "@/routes/staff/self-service/-components/types";
-
-interface PayrollOverviewSummary {
-  latestNetPay?: number | string | null;
-  lastPayDate?: string | null;
-  ytdNetPay?: number | string | null;
-  ytdGross?: number | string | null;
-}
-
-interface PayrollCompensationSummary {
-  basicSalary?: number | string | null;
-  effectiveFrom?: string | null;
-}
+import { formatFullDate } from "./selfServiceUtils";
 
 interface MyPayslipsPanelProps {
   payslips: Payslip[];
-  overview?: PayrollOverviewSummary | null;
-  compensation?: PayrollCompensationSummary | null;
+  overview?: MyPayrollOverview | null;
+  compensation?: PayrollCompensation | null;
   onOpenDetail: (payslip: Payslip) => void;
 }
 
@@ -27,6 +17,24 @@ export default function MyPayslipsPanel({
   compensation,
   onOpenDetail,
 }: MyPayslipsPanelProps) {
+  const latestNetPay = Number(
+    overview?.latestNetPay ??
+      overview?.latest?.netPay ??
+      payslips[0]?.netPay ??
+      0,
+  );
+  const lastPayDate =
+    overview?.lastPayDate ??
+    overview?.latest?.payDate ??
+    overview?.latest?.periodEnd;
+  const ytdNetPay = Number(overview?.ytdNetPay ?? overview?.ytd?.net ?? 0);
+  const ytdGross = Number(overview?.ytdGross ?? overview?.ytd?.gross ?? 0);
+  const runsCount = overview?.payslipCount ?? overview?.ytd?.runs;
+  const payFrequency = overview?.payFrequency ?? compensation?.payFrequency;
+  const frequencyLabel = payFrequency
+    ? `${payFrequency.charAt(0).toUpperCase()}${payFrequency.slice(1).toLowerCase()} pay cycle`
+    : "Current salary structure";
+
   return (
     <div className="space-y-5">
       {(overview || compensation) && (
@@ -38,30 +46,31 @@ export default function MyPayslipsPanel({
             </div>
             <div className="text-[11px] text-base-content/70 mt-0.5">
               {compensation?.effectiveFrom
-                ? `Effective ${compensation.effectiveFrom}`
-                : "Current salary structure"}
+                ? `Effective ${formatFullDate(compensation.effectiveFrom)}`
+                : frequencyLabel}
             </div>
           </div>
           <div className="rounded-xl border border-base-200 bg-base-200/30 p-4">
             <div className="text-xs text-base-content/70">Latest Net Pay</div>
             <div className="text-lg font-bold text-primary mt-0.5">
-              {formatCurrency(
-                Number(overview?.latestNetPay ?? payslips[0]?.netPay ?? 0),
-              )}
+              {formatCurrency(latestNetPay)}
             </div>
             <div className="text-[11px] text-base-content/70 mt-0.5">
-              {overview?.lastPayDate
-                ? `Last paid ${overview.lastPayDate}`
+              {lastPayDate
+                ? `Last paid ${formatFullDate(lastPayDate)}`
                 : "Most recent statement"}
             </div>
           </div>
           <div className="rounded-xl border border-base-200 bg-base-200/30 p-4">
             <div className="text-xs text-base-content/70">YTD Net Pay</div>
             <div className="text-lg font-bold text-emerald-700 mt-0.5">
-              {formatCurrency(Number(overview?.ytdNetPay ?? 0))}
+              {formatCurrency(ytdNetPay)}
             </div>
             <div className="text-[11px] text-base-content/70 mt-0.5">
-              YTD Gross: {formatCurrency(Number(overview?.ytdGross ?? 0))}
+              YTD Gross: {formatCurrency(ytdGross)}
+              {typeof runsCount === "number" && runsCount > 0
+                ? ` · ${runsCount} ${runsCount === 1 ? "run" : "runs"}`
+                : ""}
             </div>
           </div>
         </div>

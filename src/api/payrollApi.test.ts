@@ -8,6 +8,7 @@ import {
   downloadMyPayslipPdf,
   downloadPayrollRunAudit,
   parseContentDispositionFilename,
+  toMyPayrollOverview,
   toPayrollRunStatus,
   toUiPayrollRun,
   toUiPayslip,
@@ -192,6 +193,51 @@ describe("payrollApi", () => {
     expect(toUiPayslip(result.current.data?.[0]).id).toBe(
       "da7edab0-f6be-448b-82bd-b32f0660a35a",
     );
+  });
+
+  it("normalizes /payroll/my/overview nested latest, ytd, payFrequency, and recentPayslips", async () => {
+    const rawOverview = {
+      latest: {
+        netPay: 60390,
+        periodEnd: "2027-01-31",
+        payDate: "2027-01-31",
+        status: "paid",
+        currency: "NGN",
+      },
+      payFrequency: "monthly",
+      recentPayslips: [
+        { periodEnd: "2027-01-31", netPay: 60390, status: "paid" },
+        { periodEnd: "2026-12-31", netPay: 60390, status: "paid" },
+      ],
+      ytd: {
+        gross: 130780,
+        net: 120780,
+        runs: 2,
+      },
+    };
+
+    expect(toMyPayrollOverview(rawOverview)).toMatchObject({
+      latestNetPay: 60390,
+      lastPayDate: "2027-01-31",
+      currency: "NGN",
+      payFrequency: "monthly",
+      ytdGross: 130780,
+      ytdNetPay: 120780,
+      ytdDeductions: 10000,
+      payslipCount: 2,
+    });
+
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { data: rawOverview },
+    } as any);
+
+    const wrapper = createWrapper();
+    const { result } = renderHook(() => useMyPayrollOverview(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.latestNetPay).toBe(60390);
+    expect(result.current.data?.ytdNetPay).toBe(120780);
+    expect(result.current.data?.ytdGross).toBe(130780);
+    expect(result.current.data?.payslipCount).toBe(2);
   });
 
   it("extracts payslip PDF blob and content-disposition filename", async () => {

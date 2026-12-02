@@ -86,6 +86,25 @@ export interface Payslip {
 }
 
 export interface MyPayrollOverview {
+  latest?: {
+    netPay?: number;
+    periodEnd?: string;
+    payDate?: string;
+    status?: string;
+    currency?: string;
+  } | null;
+  payFrequency?: string;
+  recentPayslips?: Array<{
+    periodEnd?: string;
+    netPay?: number;
+    status?: string;
+  }>;
+  ytd?: {
+    gross?: number;
+    net?: number;
+    deductions?: number;
+    runs?: number;
+  } | null;
   latestNetPay?: number;
   ytdGross?: number;
   ytdDeductions?: number;
@@ -265,6 +284,58 @@ export const toPayslipStatus = (status?: string): PayslipStatus => {
     return "On hold";
   }
   return "Ready";
+};
+
+export const toMyPayrollOverview = (raw: any): MyPayrollOverview => {
+  const r = unwrapOne(raw) ?? {};
+  const latest = r.latest && typeof r.latest === "object" ? r.latest : null;
+  const ytd = r.ytd && typeof r.ytd === "object" ? r.ytd : null;
+  const recentPayslips = Array.isArray(r.recentPayslips)
+    ? r.recentPayslips
+    : [];
+
+  const latestNetPay =
+    latest?.netPay !== undefined || r.latestNetPay !== undefined
+      ? toNumber(latest?.netPay ?? r.latestNetPay)
+      : undefined;
+  const ytdGross =
+    ytd?.gross !== undefined || r.ytdGross !== undefined
+      ? toNumber(ytd?.gross ?? r.ytdGross)
+      : undefined;
+  const ytdNetPay =
+    ytd?.net !== undefined || r.ytdNetPay !== undefined
+      ? toNumber(ytd?.net ?? r.ytdNetPay)
+      : undefined;
+  const ytdDeductions =
+    ytd?.deductions !== undefined || r.ytdDeductions !== undefined
+      ? toNumber(ytd?.deductions ?? r.ytdDeductions)
+      : ytdGross !== undefined && ytdNetPay !== undefined
+        ? Math.max(0, ytdGross - ytdNetPay)
+        : undefined;
+  const lastPayDate =
+    latest?.payDate ?? latest?.periodEnd ?? r.lastPayDate ?? undefined;
+  const payslipCount =
+    ytd?.runs !== undefined || r.payslipCount !== undefined
+      ? toNumber(ytd?.runs ?? r.payslipCount)
+      : recentPayslips.length > 0
+        ? recentPayslips.length
+        : undefined;
+
+  return {
+    ...r,
+    latest,
+    ytd,
+    recentPayslips,
+    payFrequency: r.payFrequency ?? undefined,
+    currency: latest?.currency ?? r.currency ?? undefined,
+    latestNetPay,
+    ytdGross,
+    ytdNetPay,
+    ytdDeductions,
+    lastPayDate,
+    nextPayDate: r.nextPayDate ?? undefined,
+    payslipCount,
+  };
 };
 
 export const toUiPayslip = (raw: any): UiPayslip => {
@@ -767,7 +838,7 @@ export const useMyPayrollOverview = () =>
     queryKey: [...queryRoot, "my-overview"],
     queryFn: async () => {
       const { data } = await apiClient.get<any>("/payroll/my/overview");
-      return unwrapOne(data) ?? {};
+      return toMyPayrollOverview(data);
     },
   });
 

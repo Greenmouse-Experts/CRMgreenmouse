@@ -17,7 +17,11 @@ export function formatMonthDay(value?: string | null): string {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 export function formatFullDate(value?: string | null): string {
@@ -28,6 +32,7 @@ export function formatFullDate(value?: string | null): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -46,13 +51,19 @@ export function formatDateRangeShort(start?: string, end?: string): string {
   if (!start) return "";
   const s = new Date(start);
   if (Number.isNaN(s.getTime())) return start;
-  const sMonth = s.toLocaleDateString("en-US", { month: "short" });
-  const sDay = s.getDate();
+  const sMonth = s.toLocaleDateString("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  const sDay = s.getUTCDate();
   if (!end || end === start) return `${sMonth} ${sDay}`;
   const e = new Date(end);
   if (Number.isNaN(e.getTime())) return `${sMonth} ${sDay}`;
-  const eMonth = e.toLocaleDateString("en-US", { month: "short" });
-  const eDay = e.getDate();
+  const eMonth = e.toLocaleDateString("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  const eDay = e.getUTCDate();
   return sMonth === eMonth
     ? `${sMonth} ${sDay}–${eDay}`
     : `${sMonth} ${sDay}–${eMonth} ${eDay}`;

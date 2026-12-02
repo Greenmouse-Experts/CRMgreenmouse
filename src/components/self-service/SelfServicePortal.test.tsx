@@ -159,9 +159,23 @@ describe("SelfServicePortal", () => {
           data: {
             data: {
               nextPayDate: "2026-11-28",
-              latestNetPay: 650000,
-              ytdNetPay: 6500000,
-              ytdGross: 7800000,
+              latest: {
+                netPay: 60390,
+                periodEnd: "2027-01-31",
+                payDate: "2027-01-31",
+                status: "paid",
+                currency: "NGN",
+              },
+              payFrequency: "monthly",
+              recentPayslips: [
+                { periodEnd: "2027-01-31", netPay: 60390, status: "paid" },
+                { periodEnd: "2026-12-31", netPay: 60390, status: "paid" },
+              ],
+              ytd: {
+                gross: 130780,
+                net: 120780,
+                runs: 2,
+              },
             },
           },
         } as any;
@@ -285,9 +299,13 @@ describe("SelfServicePortal", () => {
       "da7edab0-f6be-448b-82bd-b32f0660a35a",
     );
     expect(payslipIdCell).toBeTruthy();
+    expect(screen.getByText("Monthly pay cycle")).toBeTruthy();
+    expect(screen.getByText("Last paid Jan 31, 2027")).toBeTruthy();
+    expect(screen.getByText("₦120,780")).toBeTruthy();
+    expect(screen.getByText(/YTD Gross: ₦130,780 · 2 runs/i)).toBeTruthy();
     expect(screen.getByText("Jan 2027")).toBeTruthy();
     expect(screen.getByText("₦65,390")).toBeTruthy();
-    expect(screen.getByText("₦60,390")).toBeTruthy();
+    expect(screen.getAllByText("₦60,390").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("Paid").length).toBeGreaterThanOrEqual(2);
 
     const anchorClickSpy = vi
