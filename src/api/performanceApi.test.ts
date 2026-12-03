@@ -15,6 +15,7 @@ import {
   usePerformanceAppraisals,
   usePerformanceCycles,
   usePerformanceGoals,
+  usePerformanceGoalsForCycles,
   usePerformanceMineOverview,
   useSelfAssessAppraisal,
   useSignOffAppraisal,
@@ -155,6 +156,91 @@ describe("performanceApi", () => {
     });
   });
 
+  it("passes cycleId query param to /performance/appraisals and loads multi-cycle goals", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({
+        data: [
+          {
+            appraisal: {
+              id: "app-1",
+              cycleId: "cycle-1",
+              employeeId: "emp-1",
+              status: "manager_review_pending",
+            },
+            employeeName: "DANIEL NWANKWO",
+            managerName: "",
+            cycleName: "1st appraisal",
+          },
+        ],
+      } as any)
+      .mockResolvedValueOnce({
+        data: [
+          {
+            goal: {
+              id: "g-1",
+              cycleId: "cycle-1",
+              employeeId: "emp-1",
+              title: "TESTING",
+              category: "Business",
+            },
+            employeeName: "DANIEL NWANKWO",
+          },
+        ],
+      } as any)
+      .mockResolvedValueOnce({ data: [] } as any);
+
+    const wrapper = createWrapper();
+    const appraisalsHook = renderHook(
+      () => usePerformanceAppraisals("cycle-1"),
+      { wrapper },
+    );
+    const multiGoalsHook = renderHook(
+      () =>
+        usePerformanceGoalsForCycles([
+          {
+            id: "cycle-1",
+            name: "1st appraisal",
+            startDate: "2026-11-30",
+            endDate: "2026-11-30",
+            dueDate: "2026-11-30",
+          },
+          {
+            id: "cycle-2",
+            name: "Communication",
+            startDate: "2026-12-02",
+            endDate: "2026-12-02",
+            dueDate: "2026-12-02",
+          },
+        ]),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(appraisalsHook.result.current.isSuccess).toBe(true);
+      expect(multiGoalsHook.result.current.isLoading).toBe(false);
+    });
+
+    expect(apiClient.get).toHaveBeenCalledWith("/performance/appraisals", {
+      headers: { Authorization: "Bearer test-token-123" },
+      params: { cycleId: "cycle-1" },
+    });
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/performance/cycles/cycle-1/goals",
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/performance/cycles/cycle-2/goals",
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+    expect(multiGoalsHook.result.current.data).toMatchObject([
+      {
+        id: "g-1",
+        cycleId: "cycle-1",
+        cycle: "1st appraisal",
+      },
+    ]);
+  });
+
   it("normalizes wrapped goals and extracts decimal target/current/weight strings cleanly", () => {
     const wrapped = toUiGoal({
       goal: {
@@ -223,7 +309,7 @@ describe("performanceApi", () => {
     });
   });
 
-  it("flattens wrapped appraisal payload in toUiAppraisal", () => {
+  it("flattens wrapped appraisal payload in toUiAppraisal including finalFeedback and empty managerName", () => {
     const flattened = toUiAppraisal({
       appraisal: {
         id: "app-42",
@@ -235,10 +321,10 @@ describe("performanceApi", () => {
         calibratedRating: 4.5,
         selfAssessment: "Delivered Q4 roadmap",
         managerComments: "Strong execution",
-        feedback: "Acknowledged",
+        finalFeedback: "Acknowledged",
       },
       employeeName: "Amara Okafor",
-      managerName: "Grace Danjuma",
+      managerName: "",
       cycleName: "Q4 2026",
     });
 
@@ -246,7 +332,7 @@ describe("performanceApi", () => {
       id: "app-42",
       employeeId: "emp-9",
       employee: "Amara Okafor",
-      reviewer: "Grace Danjuma",
+      reviewer: undefined,
       cycle: "Q4 2026",
       cycleId: "cyc-1",
       rating: 4.5,

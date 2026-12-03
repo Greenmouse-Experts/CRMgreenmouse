@@ -15,6 +15,7 @@ interface CycleSelectorSectionProps {
   selectedCycleId: string | null;
   activeCycleId?: string | null;
   onSelectCycle: (cycleId: string | null) => void;
+  allCyclesDescription?: string;
 }
 
 function formatCycleStage(stage?: string): string {
@@ -55,6 +56,7 @@ export default function CycleSelectorSection({
   selectedCycleId,
   activeCycleId,
   onSelectCycle,
+  allCyclesDescription,
 }: CycleSelectorSectionProps) {
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -91,9 +93,10 @@ export default function CycleSelectorSection({
             <p className="text-xs sm:text-sm text-base-content/75 mt-0.5">
               {selectedCycleId && activeCycle
                 ? `Filtered to ${activeCycle.name} for goals, workflow stage, and appraisals.`
-                : activeCycle
-                  ? `Showing appraisals across all cycles · Goals & workflow reflect ${activeCycle.name}.`
-                  : "Select a review cycle to filter goals, stage progress, and appraisals."}
+                : (allCyclesDescription ??
+                  (activeCycle
+                    ? `Showing appraisals across all cycles · Goals & workflow reflect ${activeCycle.name}.`
+                    : "Select a review cycle to filter goals, stage progress, and appraisals."))}
             </p>
           </div>
         </div>

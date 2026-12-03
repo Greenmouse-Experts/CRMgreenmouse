@@ -67,13 +67,6 @@ const CONTROLLED_TRANSITIONS: Record<string, TransitionOption[]> = {
   ],
   notice_period: [
     {
-      target: "active",
-      label: "Active (Resignation cancelled)",
-      description:
-        "Cancel resignation and return the employee to active status.",
-      endpointNote: "PATCH /v1/employees/:id",
-    },
-    {
       target: "exited",
       label: "Exited",
       description: "Complete offboarding and mark the employee as exited.",

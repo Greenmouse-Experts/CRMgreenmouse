@@ -2,7 +2,15 @@ import { useState } from "react";
 import type { TeamGoal } from "@/routes/hr/performance/-components/types";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
-import { Check, PencilLine, Target, TrendingUp, X } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  PencilLine,
+  RefreshCw,
+  Target,
+  TrendingUp,
+  X,
+} from "lucide-react";
 
 interface PersonalGoalsSectionProps {
   goals: Array<
@@ -12,6 +20,9 @@ interface PersonalGoalsSectionProps {
       description?: string;
     }
   >;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onUpdateProgress?: (payload: {
     goalId: string;
     currentValue: number;
@@ -41,6 +52,9 @@ function formatGoalTarget(goal: TeamGoal): string {
 
 export default function PersonalGoalsSection({
   goals,
+  isLoading = false,
+  error = null,
+  onRetry,
   onUpdateProgress,
 }: PersonalGoalsSectionProps) {
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
@@ -114,7 +128,27 @@ export default function PersonalGoalsSection({
         </span>
       </div>
 
-      {goals.length === 0 ? (
+      {isLoading ? (
+        <div className="py-10 text-center text-base-content/75">
+          <span className="loading loading-spinner loading-md mx-auto mb-2 block" />
+          <p className="text-sm font-medium">Loading goals...</p>
+        </div>
+      ) : error ? (
+        <div className="py-8 text-center space-y-2 text-error">
+          <AlertCircle className="size-7 mx-auto opacity-80" />
+          <p className="text-sm font-medium">{error}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="btn btn-xs btn-outline rounded-lg gap-1"
+            >
+              <RefreshCw className="size-3" />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      ) : goals.length === 0 ? (
         <div className="py-10 text-center text-base-content/75">
           <Target className="size-8 mx-auto mb-2 opacity-30" />
           <p className="font-medium text-sm">No goals assigned yet</p>
@@ -189,11 +223,18 @@ export default function PersonalGoalsSection({
                       </span>
                     )}
                   </div>
-                  {goal.category && (
-                    <span className="badge badge-sm badge-ghost font-medium">
-                      {goal.category}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {goal.cycle && (
+                      <span className="badge badge-sm badge-outline border-base-300 font-medium text-base-content/75">
+                        {goal.cycle}
+                      </span>
+                    )}
+                    {goal.category && (
+                      <span className="badge badge-sm badge-ghost font-medium">
+                        {goal.category}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {isEditing && (
@@ -214,7 +255,7 @@ export default function PersonalGoalsSection({
                       </div>
                       <div>
                         <label className="text-xs font-medium text-base-content/80 block mb-1">
-                          Progress Note (optional)
+                          Progress Note (required)
                         </label>
                         <input
                           type="text"

@@ -2,7 +2,7 @@ import type {
   AppraisalRecord,
   AppraisalStatus,
 } from "@/routes/hr/performance/-components/types";
-import { Eye, UserCheck } from "lucide-react";
+import { AlertCircle, Eye, RefreshCw, UserCheck } from "lucide-react";
 
 export interface PersonalAppraisalItem extends AppraisalRecord {
   selfAssessment?: string;
@@ -11,11 +11,17 @@ export interface PersonalAppraisalItem extends AppraisalRecord {
 
 interface PersonalAppraisalsSectionProps {
   appraisals: PersonalAppraisalItem[];
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onSelectAppraisal: (appraisal: PersonalAppraisalItem) => void;
 }
 
 export default function PersonalAppraisalsSection({
   appraisals,
+  isLoading = false,
+  error = null,
+  onRetry,
   onSelectAppraisal,
 }: PersonalAppraisalsSectionProps) {
   const getStatusBadge = (status: AppraisalStatus) => {
@@ -75,7 +81,27 @@ export default function PersonalAppraisalsSection({
         </span>
       </div>
 
-      {appraisals.length === 0 ? (
+      {isLoading ? (
+        <div className="py-10 text-center text-base-content/75">
+          <span className="loading loading-spinner loading-md mx-auto mb-2 block" />
+          <p className="text-sm font-medium">Loading performance reviews...</p>
+        </div>
+      ) : error ? (
+        <div className="py-8 text-center space-y-2 text-error">
+          <AlertCircle className="size-7 mx-auto opacity-80" />
+          <p className="text-sm font-medium">{error}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="btn btn-xs btn-outline rounded-lg gap-1"
+            >
+              <RefreshCw className="size-3" />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      ) : appraisals.length === 0 ? (
         <div className="py-10 text-center text-base-content/75">
           <UserCheck className="size-8 mx-auto mb-2 opacity-30" />
           <p className="font-medium text-sm">No performance reviews yet</p>

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import apiClient from "./simpleApi";
 import { get_user_value } from "@/store/authStore";
 
@@ -143,8 +148,16 @@ export function toUiAppraisal(raw: any): PerformanceAppraisal {
     ...appraisal,
     id: appraisal.id ?? raw?.id ?? "",
     employeeId: appraisal.employeeId ?? raw?.employeeId,
-    employee: raw?.employeeName ?? appraisal.employeeName ?? appraisal.employee,
-    reviewer: raw?.managerName ?? appraisal.managerName ?? appraisal.reviewer,
+    employee:
+      raw?.employeeName ||
+      appraisal.employeeName ||
+      appraisal.employee ||
+      undefined,
+    reviewer:
+      raw?.managerName ||
+      appraisal.managerName ||
+      appraisal.reviewer ||
+      undefined,
     rating:
       appraisal.calibratedRating ??
       appraisal.managerRating ??
@@ -152,7 +165,8 @@ export function toUiAppraisal(raw: any): PerformanceAppraisal {
       raw?.rating,
     status,
     rawStatus: status,
-    cycle: raw?.cycleName ?? appraisal.cycleName ?? appraisal.cycle,
+    cycle:
+      raw?.cycleName || appraisal.cycleName || appraisal.cycle || undefined,
     cycleId: appraisal.cycleId ?? raw?.cycleId,
     selfScore: appraisal.selfRating ?? raw?.selfScore,
     managerScore: appraisal.managerRating ?? raw?.managerScore,
@@ -164,8 +178,10 @@ export function toUiAppraisal(raw: any): PerformanceAppraisal {
     managerComments: appraisal.managerComments ?? raw?.managerComments,
     signOffFeedback:
       appraisal.signOffFeedback ??
+      appraisal.finalFeedback ??
       appraisal.feedback ??
       raw?.signOffFeedback ??
+      raw?.finalFeedback ??
       raw?.feedback,
   };
 }
@@ -252,18 +268,75 @@ export const useAdvancePerformanceCycle = () => {
 /* Goals                                                                      */
 /* -------------------------------------------------------------------------- */
 
+const fetchGoalsForCycle = async (
+  cycleId: string,
+): Promise<PerformanceGoal[]> => {
+  const { data } = await apiClient.get<any>(
+    `/performance/cycles/${cycleId}/goals`,
+    authConfig(),
+  );
+  return unwrapList<any>(data, ["goals", "items"]).map((row) => {
+    const mapped = toUiGoal(row);
+    return {
+      ...mapped,
+      cycleId: mapped.cycleId ?? cycleId,
+    };
+  });
+};
+
 export const usePerformanceGoals = (cycleId?: string) =>
   useQuery<PerformanceGoal[]>({
     queryKey: [...queryRoot, "goals", cycleId],
-    queryFn: async () => {
-      const { data } = await apiClient.get<any>(
-        `/performance/cycles/${cycleId}/goals`,
-        authConfig(),
-      );
-      return unwrapList<any>(data, ["goals", "items"]).map(toUiGoal);
-    },
+    queryFn: () => fetchGoalsForCycle(cycleId!),
     enabled: Boolean(cycleId),
   });
+
+export const usePerformanceGoalsForCycles = (cycles: PerformanceCycle[]) => {
+  const queries = useQueries({
+    queries: cycles.map((cycle) => ({
+      queryKey: [...queryRoot, "goals", cycle.id],
+      queryFn: async () => {
+        const list = await fetchGoalsForCycle(cycle.id);
+        return list.map((g) => ({
+          ...g,
+          cycleId: g.cycleId ?? cycle.id,
+          cycle: g.cycle ?? cycle.name,
+        }));
+      },
+      enabled: Boolean(cycle.id),
+    })),
+  });
+
+  const goals: PerformanceGoal[] = [];
+  const seen = new Set<string>();
+  cycles.forEach((cycle, idx) => {
+    const rows = queries[idx]?.data ?? [];
+    for (const row of rows) {
+      if (row.id && seen.has(row.id)) continue;
+      if (row.id) seen.add(row.id);
+      goals.push({
+        ...row,
+        cycleId: row.cycleId ?? cycle.id,
+        cycle: row.cycle ?? cycle.name,
+      });
+    }
+  });
+
+  const isLoading = cycles.length > 0 && queries.some((q) => q.isLoading);
+  const isFetching = queries.some((q) => q.isFetching);
+  const firstError = queries.find((q) => q.error)?.error ?? null;
+  const isError = queries.some((q) => q.isError);
+  const refetch = () => Promise.all(queries.map((q) => q.refetch()));
+
+  return {
+    data: goals,
+    isLoading,
+    isFetching,
+    isError,
+    error: firstError,
+    refetch,
+  };
+};
 
 export const useCreatePerformanceGoal = () => {
   const invalidate = useInvalidatePerformance();
@@ -344,14 +417,14 @@ export const useUpdateGoalWeight = () => {
 /* Appraisals                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export const usePerformanceAppraisals = () =>
+export const usePerformanceAppraisals = (cycleId?: string) =>
   useQuery<PerformanceAppraisal[]>({
-    queryKey: [...queryRoot, "appraisals"],
+    queryKey: [...queryRoot, "appraisals", cycleId ?? "all"],
     queryFn: async () => {
-      const { data } = await apiClient.get<any>(
-        "/performance/appraisals",
-        authConfig(),
-      );
+      const { data } = await apiClient.get<any>("/performance/appraisals", {
+        ...authConfig(),
+        ...(cycleId ? { params: { cycleId } } : {}),
+      });
       return unwrapList<any>(data, ["appraisals", "items"]).map(toUiAppraisal);
     },
   });
