@@ -24,6 +24,10 @@ import { useLocation } from "@tanstack/react-router";
 import { get_user_value } from "@/store/authStore";
 import { toast } from "sonner";
 import { useDashboardTheme } from "@/helpers/dashboardTheme";
+import RestrictPage, {
+  isAccountAllowed,
+  resolveAccountPortalType,
+} from "@/components/RestrictPage";
 interface Links {
   path: string;
   label: string;
@@ -234,12 +238,20 @@ export const Route = createFileRoute("/tenant")({
   ),
   loader: () => {
     const auth = get_user_value();
-    if (!auth)
+    if (!auth) {
       return redirect({
         to: "/auth/login",
       });
-    if (auth.user.userType !== "tenant" && auth.user.userType !== "staff") {
+    }
+    if (!isAccountAllowed(auth, "tenant")) {
       toast.info("wrong dashboard");
+      const portalType = resolveAccountPortalType(auth);
+      if (portalType === "hr") {
+        return redirect({ to: "/hr" });
+      }
+      if (portalType === "staff") {
+        return redirect({ to: "/staff" });
+      }
       return redirect({
         to: "/auth/login",
       });
@@ -261,82 +273,86 @@ function RouteComponent() {
     )
     .sort((first, second) => second.length - first.length)[0];
   return (
-    <div className="drawer lg:drawer-open" data-theme={theme}>
-      <input id="tenant-drawer" type="checkbox" className="drawer-toggle" />
-      <div className="drawer-content bg-base-200 isolate">
-        <AdminHeader />
-        <main className=" min-h-screen bg-base-300 pt-4 space-y-4 px-4">
-          <Outlet />
-        </main>
-      </div>
-      <div className="drawer-side">
-        <label
-          htmlFor="tenant-drawer"
-          aria-label="close sidebar"
-          className="drawer-overlay"
-        ></label>
-        <div className="min-h-full w-3xs bg-base-100 text-base-content">
-          <div className="font-semibold h-18 text-lg flex  items-center px-4 border-b border-base-300/80">
-            KINOVIA CRM
+    <div data-theme={theme}>
+      <RestrictPage allowedTypes="tenant">
+        <div className="drawer lg:drawer-open">
+          <input id="tenant-drawer" type="checkbox" className="drawer-toggle" />
+          <div className="drawer-content bg-base-200 isolate">
+            <AdminHeader />
+            <main className=" min-h-screen bg-base-300 pt-4 space-y-4 px-4">
+              <Outlet />
+            </main>
           </div>
-          <ul className="menu  w-full space-y-2 ">
-            {nav_links.map((link) => {
-              if (link.type === "submenu" && link.children) {
-                // Submenus closed by default
-                return (
-                  <li key={link.path} className="mb-2">
-                    <details
-                      open={openMenu === link.path}
-                      onToggle={(e) => {
-                        if (e.currentTarget.open) setOpenMenu(link.path);
-                        else
-                          setOpenMenu((current) =>
-                            current === link.path ? null : current,
-                          );
-                      }}
-                    >
-                      <summary className="text-md  ">
+          <div className="drawer-side">
+            <label
+              htmlFor="tenant-drawer"
+              aria-label="close sidebar"
+              className="drawer-overlay"
+            ></label>
+            <div className="min-h-full w-3xs bg-base-100 text-base-content">
+              <div className="font-semibold h-18 text-lg flex  items-center px-4 border-b border-base-300/80">
+                KINOVIA CRM
+              </div>
+              <ul className="menu  w-full space-y-2 ">
+                {nav_links.map((link) => {
+                  if (link.type === "submenu" && link.children) {
+                    // Submenus closed by default
+                    return (
+                      <li key={link.path} className="mb-2">
+                        <details
+                          open={openMenu === link.path}
+                          onToggle={(e) => {
+                            if (e.currentTarget.open) setOpenMenu(link.path);
+                            else
+                              setOpenMenu((current) =>
+                                current === link.path ? null : current,
+                              );
+                          }}
+                        >
+                          <summary className="text-md  ">
+                            {link.icon}
+                            {link.label}
+                          </summary>
+                          <ul className="py-1 space-y-1">
+                            {link.children.map((childLink) => {
+                              const isChildActive =
+                                childLink.path === activeLinkPath;
+                              return (
+                                <li key={childLink.path}>
+                                  <Link
+                                    to={childLink.path}
+                                    className={` ${isChildActive ? "bg-primary text-primary-content " : ""} text-md  py-2 rounded-box`}
+                                  >
+                                    {childLink.icon}
+                                    {childLink.label}
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </details>
+                      </li>
+                    );
+                  }
+
+                  const isActive = link.path === activeLinkPath;
+                  return (
+                    <li key={link.path} className="mb-2">
+                      <Link
+                        to={link.path}
+                        className={` ${isActive ? "bg-primary text-primary-content " : ""} text-md  py-2 rounded-box`}
+                      >
                         {link.icon}
                         {link.label}
-                      </summary>
-                      <ul className="py-1 space-y-1">
-                        {link.children.map((childLink) => {
-                          const isChildActive =
-                            childLink.path === activeLinkPath;
-                          return (
-                            <li key={childLink.path}>
-                              <Link
-                                to={childLink.path}
-                                className={` ${isChildActive ? "bg-primary text-primary-content " : ""} text-md  py-2 rounded-box`}
-                              >
-                                {childLink.icon}
-                                {childLink.label}
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </details>
-                  </li>
-                );
-              }
-
-              const isActive = link.path === activeLinkPath;
-              return (
-                <li key={link.path} className="mb-2">
-                  <Link
-                    to={link.path}
-                    className={` ${isActive ? "bg-primary text-primary-content " : ""} text-md  py-2 rounded-box`}
-                  >
-                    {link.icon}
-                    {link.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
         </div>
-      </div>
+      </RestrictPage>
     </div>
   );
 }

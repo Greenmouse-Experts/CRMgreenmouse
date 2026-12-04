@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Clock, CircleDot } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleDot, Clock, Info } from "lucide-react";
 import { REVIEW_CYCLE_STEPS } from "./performanceData";
 
 interface ReviewCycleStepperProps {
@@ -110,6 +110,19 @@ export default function ReviewCycleStepper({
           );
         })}
       </div>
+
+      {onAdvanceStage && !isFinalStage && (
+        <div
+          role="note"
+          className="flex items-center gap-2 p-3 rounded-xl bg-info/5 border border-info/20 text-xs sm:text-sm text-base-content/80"
+        >
+          <Info className="size-4 text-info shrink-0" />
+          <span>
+            All employees must have a goal assigned to them before progression
+            can occur.
+          </span>
+        </div>
+      )}
     </div>
   );
 }
