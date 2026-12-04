@@ -49,7 +49,6 @@ export default function EditCourseModal({
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<CourseCategory>("Compliance");
   const [mode, setMode] = useState<DeliveryMode>("Virtual");
-  const [cost, setCost] = useState("0");
   const [learningObjectives, setLearningObjectives] = useState("");
   const [mandatory, setMandatory] = useState(false);
   const [cert, setCert] = useState(true);
@@ -62,12 +61,6 @@ export default function EditCourseModal({
       setTitle(course.title || "");
       setCategory(course.category || "Compliance");
       setMode(course.mode || "Virtual");
-      setCost(
-        typeof course.costPerPersonKobo === "number" &&
-          course.costPerPersonKobo > 0
-          ? String(course.costPerPersonKobo / 100)
-          : "0",
-      );
       setLearningObjectives(course.learningObjectives || "");
       setMandatory(Boolean(course.mandatory));
       setCert(Boolean(course.certificateOnCompletion));
@@ -94,11 +87,6 @@ export default function EditCourseModal({
       return;
     }
 
-    const sanitizedCost = cost.replace(/[^0-9.]/g, "") || "0";
-    const normalizedCost = /^(0|[1-9]\d*)(\.\d{1,6})?$/.test(sanitizedCost)
-      ? sanitizedCost
-      : String(Number(sanitizedCost) || 0);
-
     const sanitizedObjectives = sanitizeRichText(learningObjectives);
 
     const payload: UpdateTrainingCoursePayload = {
@@ -112,7 +100,6 @@ export default function EditCourseModal({
       certificateOnCompletion: cert,
       targetType,
       targetIds: targetType === "all" ? [] : targetIds,
-      costPerPerson: normalizedCost,
     };
 
     setIsSubmitting(true);
@@ -135,8 +122,7 @@ export default function EditCourseModal({
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <p className="text-xs text-base-content/80 -mt-1">
-          Update course details, target audience, cost, and certification
-          settings.
+          Update course details, target audience, and certification settings.
         </p>
 
         <div className="space-y-3">
@@ -192,18 +178,7 @@ export default function EditCourseModal({
               </LocalSelect>
             </div>
 
-            <div>
-              <label className="font-semibold text-base-content/80 mb-1 block">
-                Cost per participant (₦)
-              </label>
-              <SimpleInput
-                value={cost}
-                onChange={(e) => setCost(e.target.value)}
-                placeholder="e.g. 25000 (0 if Free)"
-              />
-            </div>
-
-            <div className="flex items-center gap-4 pt-4 sm:pt-6">
+            <div className="sm:col-span-2 flex items-center gap-6 pt-1">
               <label className="label cursor-pointer justify-start gap-2 p-0">
                 <input
                   type="checkbox"

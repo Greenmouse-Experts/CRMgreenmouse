@@ -33,7 +33,6 @@ const initialForm = {
   trainer: "",
   duration: 4,
   capacity: 25,
-  cost: "",
   mandatory: false,
   desc: "",
   start: new Date().toISOString().slice(0, 10),
@@ -91,13 +90,6 @@ export default function CreateCourseModal({
     setIsSubmitting(true);
 
     try {
-      const sanitizedCost = form.cost
-        ? String(form.cost).replace(/[^0-9.]/g, "")
-        : "0";
-      const normalizedCost = /^(0|[1-9]\d*)(\.\d{1,6})?$/.test(sanitizedCost)
-        ? sanitizedCost
-        : String(Number(sanitizedCost) || 0);
-
       const sanitizedObjectives = sanitizeRichText(form.desc);
 
       const coursePayload: CreateTrainingCoursePayload = {
@@ -111,7 +103,7 @@ export default function CreateCourseModal({
         certificateOnCompletion: Boolean(form.cert),
         targetType: form.targetType,
         targetIds: form.targetType === "all" ? [] : form.targetIds,
-        costPerPerson: normalizedCost,
+        costPerPerson: "0",
       };
 
       let sessionPayload:
@@ -230,7 +222,7 @@ export default function CreateCourseModal({
               </LocalSelect>
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label className="font-semibold text-base-content/80 mb-1 block">
                 Trainer / Provider <span className="text-error">*</span>
               </label>
@@ -272,17 +264,6 @@ export default function CreateCourseModal({
                 }
                 className="input input-sm input-bordered w-full rounded-xl bg-base-200/80 text-xs"
                 placeholder="e.g. 30"
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-base-content/80 mb-1 block">
-                Cost per participant (₦)
-              </label>
-              <SimpleInput
-                value={form.cost}
-                onChange={(e) => handleChange("cost", e.target.value)}
-                placeholder="e.g. 25000 (Free if 0)"
               />
             </div>
 
