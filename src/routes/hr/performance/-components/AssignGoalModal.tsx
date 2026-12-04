@@ -6,12 +6,24 @@ import { GOAL_CATEGORIES } from "./performanceData";
 import type { TeamGoal } from "./types";
 import { extract_message } from "@/helpers/errors";
 import { toast } from "sonner";
-import { AlertCircle, CalendarPlus, Loader2, Send, Target } from "lucide-react";
 import {
+  AlertCircle,
+  AlertTriangle,
+  CalendarPlus,
+  Loader2,
+  Send,
+  Target,
+  User,
+  Users,
+} from "lucide-react";
+import {
+  useBulkCreatePerformanceGoal,
   useCreatePerformanceGoal,
   usePerformanceGoals,
   type PerformanceCycle,
 } from "@/api/performanceApi";
+
+export type AssignmentMode = "single" | "bulk";
 
 interface AssignGoalModalProps {
   isOpen: boolean;
@@ -22,6 +34,7 @@ interface AssignGoalModalProps {
   employees?: { id: string; name: string }[];
   isLoadingEmployees?: boolean;
   onOpenCreateCycle?: () => void;
+  initialMode?: AssignmentMode;
 }
 
 interface FormData {
@@ -39,6 +52,9 @@ interface FormData {
 
 const roundWeight = (value: number): number => Math.round(value * 100) / 100;
 
+const toDateInput = (value?: string, fallback = ""): string =>
+  value ? value.slice(0, 10) : fallback;
+
 export default function AssignGoalModal({
   isOpen,
   onClose,
@@ -48,10 +64,13 @@ export default function AssignGoalModal({
   employees = [],
   isLoadingEmployees = false,
   onOpenCreateCycle,
+  initialMode = "single",
 }: AssignGoalModalProps) {
   const modalRef = useRef<ModalHandle>(null);
   const createGoal = useCreatePerformanceGoal();
+  const bulkCreateGoal = useBulkCreatePerformanceGoal();
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const [mode, setMode] = useState<AssignmentMode>(initialMode);
   const [hasEditedWeight, setHasEditedWeight] = useState(false);
 
   const [form, setForm] = useState<FormData>({
@@ -63,12 +82,18 @@ export default function AssignGoalModal({
     target: "",
     weight: "25",
     start: today,
-    due: cycle?.dueDate ?? cycles[0]?.dueDate ?? today,
+    due: toDateInput(cycle?.dueDate ?? cycles[0]?.dueDate, today),
     desc: "",
   });
 
+  const isSubmitting = createGoal.isPending || bulkCreateGoal.isPending;
   const activeCycleId = form.cycleId || undefined;
   const goalsQuery = usePerformanceGoals(isOpen ? activeCycleId : undefined);
+
+  const selectedCycle = useMemo(
+    () => cycles.find((c) => c.id === form.cycleId) ?? null,
+    [cycles, form.cycleId],
+  );
 
   const employeeCycleGoals = useMemo(() => {
     const list = goalsQuery.data ?? [];
@@ -93,11 +118,66 @@ export default function AssignGoalModal({
     [allocatedWeight],
   );
 
+  const bulkWeightStats = useMemo(() => {
+    const list = goalsQuery.data ?? [];
+    const relevantGoals = form.cycleId
+      ? list.filter((g) => !g.cycleId || g.cycleId === form.cycleId)
+      : [];
+
+    const byEmployee = new Map<
+      string,
+      { employeeId: string; name: string; allocated: number }
+    >();
+
+    for (const emp of employees) {
+      byEmployee.set(emp.id, {
+        employeeId: emp.id,
+        name: emp.name,
+        allocated: 0,
+      });
+    }
+
+    for (const g of relevantGoals) {
+      if (!g.employeeId) continue;
+      const existing = byEmployee.get(g.employeeId);
+      const nextAllocated = roundWeight(
+        (existing?.allocated ?? 0) + (Number(g.weight) || 0),
+      );
+      byEmployee.set(g.employeeId, {
+        employeeId: g.employeeId,
+        name: existing?.name || g.employeeName || g.employeeId,
+        allocated: nextAllocated,
+      });
+    }
+
+    const entries = Array.from(byEmployee.values());
+    const maxAllocated = entries.reduce(
+      (max, entry) => Math.max(max, entry.allocated),
+      0,
+    );
+    const minRemaining = Math.max(0, roundWeight(100 - maxAllocated));
+
+    return {
+      entries,
+      maxAllocated,
+      minRemaining,
+      fullMembers: entries.filter((entry) => entry.allocated >= 100),
+    };
+  }, [goalsQuery.data, form.cycleId, employees]);
+
   const goalsLoaded = Boolean(
     activeCycleId && !goalsQuery.isLoading && !goalsQuery.isError,
   );
+  const activeAllocatedWeight =
+    mode === "bulk" ? bulkWeightStats.maxAllocated : allocatedWeight;
+  const activeRemainingWeight =
+    mode === "bulk" ? bulkWeightStats.minRemaining : remainingWeight;
+
   const noRemainingWeight = Boolean(
-    goalsLoaded && form.empId && remainingWeight <= 0,
+    goalsLoaded &&
+    (mode === "bulk"
+      ? activeRemainingWeight <= 0
+      : form.empId && activeRemainingWeight <= 0),
   );
 
   useEffect(() => {
@@ -110,6 +190,7 @@ export default function AssignGoalModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setMode(initialMode);
     setHasEditedWeight(false);
     const defaultCycle = cycle ?? cycles[0] ?? null;
     setForm((prev) => ({
@@ -120,20 +201,27 @@ export default function AssignGoalModal({
       cycleId: cycles.some((c) => c.id === prev.cycleId)
         ? prev.cycleId
         : (defaultCycle?.id ?? ""),
-      due: prev.due || defaultCycle?.dueDate || today,
+      due: prev.due || toDateInput(defaultCycle?.dueDate, today),
     }));
-  }, [isOpen, cycle, cycles, employees, today]);
+  }, [isOpen, initialMode, cycle, cycles, employees, today]);
 
   useEffect(() => {
     if (!isOpen || !goalsLoaded || hasEditedWeight) return;
-    const suggested = remainingWeight > 0 ? Math.min(25, remainingWeight) : 0;
+    const suggested =
+      activeRemainingWeight > 0 ? Math.min(25, activeRemainingWeight) : 0;
     setForm((prev) => {
       const nextWeight = String(suggested);
       return prev.weight === nextWeight
         ? prev
         : { ...prev, weight: nextWeight };
     });
-  }, [isOpen, goalsLoaded, hasEditedWeight, remainingWeight]);
+  }, [isOpen, goalsLoaded, hasEditedWeight, activeRemainingWeight]);
+
+  const handleModeChange = (nextMode: AssignmentMode) => {
+    if (nextMode === mode) return;
+    setHasEditedWeight(false);
+    setMode(nextMode);
+  };
 
   const handleChange = (field: keyof FormData, value: string) => {
     if (field === "empId") {
@@ -151,7 +239,7 @@ export default function AssignGoalModal({
     setForm((prev) => ({
       ...prev,
       cycleId: nextCycleId,
-      due: matched?.dueDate || prev.due,
+      due: toDateInput(matched?.dueDate) || prev.due,
     }));
   };
 
@@ -163,22 +251,45 @@ export default function AssignGoalModal({
     goalsLoaded &&
     hasWeightInput &&
     Number.isFinite(numericWeight) &&
-    numericWeight > remainingWeight;
+    numericWeight > activeRemainingWeight;
   const projectedTotal = roundWeight(
-    allocatedWeight +
+    activeAllocatedWeight +
       (Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : 0),
+  );
+
+  const conflictingBulkMembers = useMemo(() => {
+    if (
+      mode !== "bulk" ||
+      !goalsLoaded ||
+      !Number.isFinite(numericWeight) ||
+      numericWeight <= 0
+    ) {
+      return [];
+    }
+    return bulkWeightStats.entries.filter(
+      (entry) => roundWeight(entry.allocated + numericWeight) > 100,
+    );
+  }, [mode, goalsLoaded, numericWeight, bulkWeightStats.entries]);
+
+  const cycleStage = (
+    selectedCycle?.stage ??
+    selectedCycle?.status ??
+    ""
+  ).toLowerCase();
+  const isNotGoalSettingStage = Boolean(
+    cycleStage && !cycleStage.includes("goal"),
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (createGoal.isPending) return;
+    if (isSubmitting) return;
 
     if (!form.cycleId) {
       toast.error("Please select or create a review cycle first.");
       return;
     }
 
-    if (!form.empId) {
+    if (mode === "single" && !form.empId) {
       toast.error("Please select an employee to assign this goal to.");
       return;
     }
@@ -190,7 +301,9 @@ export default function AssignGoalModal({
 
     if (noRemainingWeight) {
       toast.error(
-        "This employee already has 100% goal weight allocated in this cycle.",
+        mode === "bulk"
+          ? "At least one employee in this cycle already has 100% goal weight allocated."
+          : "This employee already has 100% goal weight allocated in this cycle.",
       );
       return;
     }
@@ -200,9 +313,11 @@ export default function AssignGoalModal({
       return;
     }
 
-    if (goalsLoaded && numericWeight > remainingWeight) {
+    if (goalsLoaded && numericWeight > activeRemainingWeight) {
       toast.error(
-        `Weight cannot exceed the remaining ${remainingWeight}% (${allocatedWeight}% already allocated).`,
+        mode === "bulk"
+          ? `Shared weight cannot exceed ${activeRemainingWeight}% (some roster members already have ${activeAllocatedWeight}% allocated).`
+          : `Weight cannot exceed the remaining ${activeRemainingWeight}% (${activeAllocatedWeight}% already allocated).`,
       );
       return;
     }
@@ -218,44 +333,68 @@ export default function AssignGoalModal({
       return;
     }
 
-    const selectedCycle = cycles.find((c) => c.id === form.cycleId);
-    const selectedEmp = employees.find((emp) => emp.id === form.empId);
+    const basePayload = {
+      cycleId: form.cycleId,
+      title: form.title.trim(),
+      category: form.category || "Business",
+      measure: form.kpi.trim() || undefined,
+      targetValue: numericTarget,
+      weight: numericWeight,
+      startDate: form.start || undefined,
+      dueDate: form.due || undefined,
+      description: form.desc.trim() || undefined,
+    };
 
     try {
-      const created = await toast
-        .promise(
-          createGoal.mutateAsync({
-            cycleId: form.cycleId,
-            employeeId: form.empId,
-            title: form.title.trim(),
-            category: form.category || "Business",
-            measure: form.kpi.trim() || undefined,
-            targetValue: numericTarget,
-            weight: numericWeight,
-            startDate: form.start || undefined,
-            dueDate: form.due || undefined,
-            description: form.desc.trim() || undefined,
-          }),
-          {
-            loading: "Assigning goal...",
-            success: `Goal assigned${selectedEmp ? ` to ${selectedEmp.name}` : ""}`,
+      if (mode === "bulk") {
+        await toast
+          .promise(bulkCreateGoal.mutateAsync(basePayload), {
+            loading: "Assigning shared goal to cycle roster...",
+            success: (res) => {
+              const count =
+                res?.createdCount ??
+                res?.count ??
+                (Array.isArray(res?.goals)
+                  ? res.goals.length
+                  : Array.isArray(res)
+                    ? res.length
+                    : undefined);
+              return typeof count === "number" && count > 0
+                ? `Shared goal assigned to ${count} employees`
+                : "Shared goal assigned to all employees in cycle roster";
+            },
             error: (error) => extract_message(error),
-          },
-        )
-        .unwrap();
+          })
+          .unwrap();
+      } else {
+        const selectedEmp = employees.find((emp) => emp.id === form.empId);
+        const created = await toast
+          .promise(
+            createGoal.mutateAsync({
+              ...basePayload,
+              employeeId: form.empId,
+            }),
+            {
+              loading: "Assigning goal...",
+              success: `Goal assigned${selectedEmp ? ` to ${selectedEmp.name}` : ""}`,
+              error: (error) => extract_message(error),
+            },
+          )
+          .unwrap();
 
-      onAssignGoal?.({
-        id: created?.id ?? `GOAL-${Date.now()}`,
-        title: form.title.trim(),
-        progress: 0,
-        assignedTo: selectedEmp?.name ?? form.empId,
-        cycle: selectedCycle?.name ?? "",
-        category: form.category,
-        kpi: form.kpi.trim() || undefined,
-        target: String(numericTarget),
-        weight: numericWeight,
-        due: form.due,
-      });
+        onAssignGoal?.({
+          id: created?.id ?? `GOAL-${Date.now()}`,
+          title: form.title.trim(),
+          progress: 0,
+          assignedTo: selectedEmp?.name ?? form.empId,
+          cycle: selectedCycle?.name ?? "",
+          category: form.category,
+          kpi: form.kpi.trim() || undefined,
+          target: String(numericTarget),
+          weight: numericWeight,
+          due: form.due,
+        });
+      }
 
       setHasEditedWeight(false);
       setForm({
@@ -267,7 +406,7 @@ export default function AssignGoalModal({
         target: "",
         weight: "25",
         start: today,
-        due: cycle?.dueDate ?? cycles[0]?.dueDate ?? today,
+        due: toDateInput(cycle?.dueDate ?? cycles[0]?.dueDate, today),
         desc: "",
       });
       onClose();
@@ -284,10 +423,46 @@ export default function AssignGoalModal({
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="text-base-content/80 -mt-1 mb-3">
+        <p className="text-base-content/80 -mt-1">
           Goals should be specific, measurable, achievable, relevant and
           time-bound.
         </p>
+
+        {/* Assignment Mode Selector */}
+        <div
+          role="group"
+          aria-label="Assignment scope"
+          className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-base-200/70 border border-base-200"
+        >
+          <button
+            type="button"
+            onClick={() => handleModeChange("single")}
+            disabled={isSubmitting}
+            aria-pressed={mode === "single"}
+            className={`btn btn-sm rounded-lg border-0 gap-1.5 font-medium transition-all ${
+              mode === "single"
+                ? "bg-base-100 text-primary shadow-xs"
+                : "bg-transparent text-base-content/75 hover:text-base-content"
+            }`}
+          >
+            <User className="size-3.5" />
+            <span>Single employee</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModeChange("bulk")}
+            disabled={isSubmitting}
+            aria-pressed={mode === "bulk"}
+            className={`btn btn-sm rounded-lg border-0 gap-1.5 font-medium transition-all ${
+              mode === "bulk"
+                ? "bg-base-100 text-primary shadow-xs"
+                : "bg-transparent text-base-content/75 hover:text-base-content"
+            }`}
+          >
+            <Users className="size-3.5" />
+            <span>All employees (Bulk)</span>
+          </button>
+        </div>
 
         {cycles.length === 0 && (
           <div className="alert alert-warning rounded-xl text-sm flex items-center justify-between gap-3">
@@ -314,32 +489,56 @@ export default function AssignGoalModal({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="font-semibold text-base-content/80 mb-1 block">
-              Assign to <span className="text-error">*</span>
-            </label>
-            <LocalSelect
-              value={form.empId}
-              onChange={(e) => handleChange("empId", e.target.value)}
-              disabled={isLoadingEmployees || employees.length === 0}
-              required
-            >
-              {employees.length === 0 ? (
-                <option value="">
-                  {isLoadingEmployees
-                    ? "Loading employees..."
-                    : "No employees available"}
-                </option>
-              ) : (
-                employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.name}
-                  </option>
-                ))
-              )}
-            </LocalSelect>
+        {mode === "bulk" && isNotGoalSettingStage && (
+          <div className="alert alert-warning rounded-xl text-xs sm:text-sm flex items-center gap-2.5">
+            <AlertTriangle className="size-4 shrink-0" />
+            <span>
+              Bulk goal assignment is only permitted while a cycle is in the{" "}
+              <strong>Goal setting</strong> stage.
+            </span>
           </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {mode === "single" ? (
+            <div>
+              <label className="font-semibold text-base-content/80 mb-1 block">
+                Assign to <span className="text-error">*</span>
+              </label>
+              <LocalSelect
+                value={form.empId}
+                onChange={(e) => handleChange("empId", e.target.value)}
+                disabled={isLoadingEmployees || employees.length === 0}
+                required
+              >
+                {employees.length === 0 ? (
+                  <option value="">
+                    {isLoadingEmployees
+                      ? "Loading employees..."
+                      : "No employees available"}
+                  </option>
+                ) : (
+                  employees.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name}
+                    </option>
+                  ))
+                )}
+              </LocalSelect>
+            </div>
+          ) : (
+            <div>
+              <label className="font-semibold text-base-content/80 mb-1 block">
+                Assign to
+              </label>
+              <div className="input input-bordered w-full rounded-xl bg-base-200/50 flex items-center gap-2 text-sm text-base-content/85">
+                <Users className="size-4 text-primary shrink-0" />
+                <span className="truncate font-medium">
+                  Every employee in cycle roster
+                </span>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="font-semibold text-base-content/80 mb-1 block">
@@ -363,12 +562,16 @@ export default function AssignGoalModal({
             </LocalSelect>
           </div>
 
-          {form.empId && form.cycleId && (
+          {form.cycleId && (mode === "bulk" || Boolean(form.empId)) && (
             <div className="sm:col-span-2 rounded-xl border border-base-200 bg-base-200/35 p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-base-content">
                   <Target className="size-3.5 text-primary" />
-                  <span>Current Cycle Goal Weights</span>
+                  <span>
+                    {mode === "bulk"
+                      ? "Cycle Roster Weight Headroom"
+                      : "Current Cycle Goal Weights"}
+                  </span>
                 </div>
                 {goalsQuery.isLoading ? (
                   <span className="inline-flex items-center gap-1 text-xs text-base-content/70">
@@ -382,16 +585,20 @@ export default function AssignGoalModal({
                 ) : (
                   <div className="flex items-center gap-2 text-xs font-semibold">
                     <span className="badge badge-sm badge-ghost">
-                      Allocated: {allocatedWeight}%
+                      {mode === "bulk"
+                        ? `Peak Allocated: ${activeAllocatedWeight}%`
+                        : `Allocated: ${activeAllocatedWeight}%`}
                     </span>
                     <span
                       className={`badge badge-sm ${
-                        remainingWeight === 0
+                        activeRemainingWeight === 0
                           ? "badge-error text-white"
                           : "bg-primary/15 text-primary border-primary/20"
                       }`}
                     >
-                      Remaining: {remainingWeight}%
+                      {mode === "bulk"
+                        ? `Max Shared Weight: ${activeRemainingWeight}%`
+                        : `Remaining: ${activeRemainingWeight}%`}
                     </span>
                   </div>
                 )}
@@ -402,45 +609,76 @@ export default function AssignGoalModal({
                   <div className="w-full h-2 rounded-full bg-base-300/70 overflow-hidden flex">
                     <div
                       className="h-full bg-primary transition-all"
-                      style={{ width: `${Math.min(100, allocatedWeight)}%` }}
+                      style={{
+                        width: `${Math.min(100, activeAllocatedWeight)}%`,
+                      }}
                     />
                     {numericWeight > 0 && !exceedsRemaining && (
                       <div
                         className="h-full bg-primary/40 transition-all"
                         style={{
-                          width: `${Math.min(100 - Math.min(100, allocatedWeight), numericWeight)}%`,
+                          width: `${Math.min(100 - Math.min(100, activeAllocatedWeight), numericWeight)}%`,
                         }}
                       />
                     )}
                   </div>
 
-                  {employeeCycleGoals.length === 0 ? (
-                    <p className="text-xs text-base-content/70">
-                      No goals assigned yet for this employee in this cycle
-                      (100% available).
-                    </p>
+                  {mode === "single" ? (
+                    employeeCycleGoals.length === 0 ? (
+                      <p className="text-xs text-base-content/70">
+                        No goals assigned yet for this employee in this cycle
+                        (100% available).
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {employeeCycleGoals.map((goal) => (
+                          <span
+                            key={goal.id}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-base-100 border border-base-200 px-2.5 py-1 text-xs"
+                          >
+                            <span className="truncate max-w-[180px] text-base-content/85">
+                              {goal.title}
+                            </span>
+                            <span className="font-bold text-primary">
+                              {Number(goal.weight) || 0}%
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )
                   ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {employeeCycleGoals.map((goal) => (
-                        <span
-                          key={goal.id}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-base-100 border border-base-200 px-2.5 py-1 text-xs"
-                        >
-                          <span className="truncate max-w-[180px] text-base-content/85">
-                            {goal.title}
-                          </span>
-                          <span className="font-bold text-primary">
-                            {Number(goal.weight) || 0}%
-                          </span>
-                        </span>
-                      ))}
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-base-content/75">
+                        Creates this goal for every employee in the cycle roster
+                        atomically. No goals are created if any member is
+                        inactive/deleted or would exceed 100% total weight.
+                      </p>
+                      {conflictingBulkMembers.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {conflictingBulkMembers.slice(0, 4).map((member) => (
+                            <span
+                              key={member.employeeId}
+                              className="inline-flex items-center gap-1 rounded-lg bg-error/10 border border-error/25 px-2 py-0.5 text-[11px] text-error font-medium"
+                            >
+                              <span>{member.name}:</span>
+                              <strong>{member.allocated}%</strong>
+                            </span>
+                          ))}
+                          {conflictingBulkMembers.length > 4 && (
+                            <span className="text-[11px] text-error font-medium self-center">
+                              +{conflictingBulkMembers.length - 4} more
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {noRemainingWeight && (
                     <p className="text-xs font-medium text-error">
-                      100% weight is already allocated for this employee in this
-                      cycle.
+                      {mode === "bulk"
+                        ? "At least one roster member already has 100% weight allocated in this cycle."
+                        : "100% weight is already allocated for this employee in this cycle."}
                     </p>
                   )}
                 </>
@@ -456,7 +694,7 @@ export default function AssignGoalModal({
               value={form.title}
               onChange={(e) => handleChange("title", e.target.value)}
               placeholder="e.g. Grow Q4 revenue to 180000000"
-              disabled={createGoal.isPending}
+              disabled={isSubmitting}
               required
             />
           </div>
@@ -468,7 +706,7 @@ export default function AssignGoalModal({
             <LocalSelect
               value={form.category}
               onChange={(e) => handleChange("category", e.target.value)}
-              disabled={createGoal.isPending}
+              disabled={isSubmitting}
             >
               {GOAL_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -486,7 +724,7 @@ export default function AssignGoalModal({
               value={form.kpi}
               onChange={(e) => handleChange("kpi", e.target.value)}
               placeholder="e.g. Revenue closed or CSAT"
-              disabled={createGoal.isPending}
+              disabled={isSubmitting}
             />
           </div>
 
@@ -500,7 +738,7 @@ export default function AssignGoalModal({
               value={form.target}
               onChange={(e) => handleChange("target", e.target.value)}
               placeholder="e.g. 100 or 95"
-              disabled={createGoal.isPending}
+              disabled={isSubmitting}
               required
             />
           </div>
@@ -516,13 +754,15 @@ export default function AssignGoalModal({
               id="goal-weight-input"
               type="number"
               min={
-                goalsLoaded && remainingWeight > 0 && remainingWeight < 1
-                  ? remainingWeight
-                  : remainingWeight > 0
+                goalsLoaded &&
+                activeRemainingWeight > 0 &&
+                activeRemainingWeight < 1
+                  ? activeRemainingWeight
+                  : activeRemainingWeight > 0
                     ? 1
                     : 0
               }
-              max={goalsLoaded ? remainingWeight : 100}
+              max={goalsLoaded ? activeRemainingWeight : 100}
               step="any"
               value={form.weight}
               onChange={(e) => handleChange("weight", e.target.value)}
@@ -530,9 +770,7 @@ export default function AssignGoalModal({
                 exceedsRemaining || isWeightInvalid ? "input-error" : ""
               }`}
               disabled={
-                createGoal.isPending ||
-                goalsQuery.isLoading ||
-                noRemainingWeight
+                isSubmitting || goalsQuery.isLoading || noRemainingWeight
               }
               required
             />
@@ -546,7 +784,7 @@ export default function AssignGoalModal({
               </span>
             ) : exceedsRemaining ? (
               <span className="text-[11px] text-error mt-1 block">
-                Exceeds remaining {remainingWeight}% (total would be{" "}
+                Exceeds remaining {activeRemainingWeight}% (total would be{" "}
                 {projectedTotal}%)
               </span>
             ) : isWeightInvalid ? (
@@ -556,7 +794,9 @@ export default function AssignGoalModal({
             ) : (
               <span className="text-[11px] text-base-content/80 mt-1 block">
                 {goalsLoaded
-                  ? `Max ${remainingWeight}% available · Total with this goal: ${projectedTotal}% / 100%`
+                  ? mode === "bulk"
+                    ? `Max ${activeRemainingWeight}% shared weight available across roster`
+                    : `Max ${activeRemainingWeight}% available · Total with this goal: ${projectedTotal}% / 100%`
                   : "All goals for one person should total 100%"}
               </span>
             )}
@@ -571,7 +811,7 @@ export default function AssignGoalModal({
               value={form.start}
               onChange={(e) => handleChange("start", e.target.value)}
               className="input input-bordered w-full rounded-xl bg-base-200/80"
-              disabled={createGoal.isPending}
+              disabled={isSubmitting}
             />
           </div>
 
@@ -584,7 +824,7 @@ export default function AssignGoalModal({
               value={form.due}
               onChange={(e) => handleChange("due", e.target.value)}
               className="input input-bordered w-full rounded-xl bg-base-200/80"
-              disabled={createGoal.isPending}
+              disabled={isSubmitting}
               required
             />
           </div>
@@ -599,7 +839,7 @@ export default function AssignGoalModal({
               placeholder="Detail expected milestones, quality standards, and dependencies..."
               rows={3}
               className="textarea textarea-bordered w-full rounded-xl bg-base-200/80"
-              disabled={createGoal.isPending}
+              disabled={isSubmitting}
             />
           </div>
         </div>
@@ -608,7 +848,7 @@ export default function AssignGoalModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={createGoal.isPending}
+            disabled={isSubmitting}
             className="btn btn-sm btn-ghost rounded-xl"
           >
             Cancel
@@ -616,7 +856,7 @@ export default function AssignGoalModal({
           <button
             type="submit"
             disabled={
-              createGoal.isPending ||
+              isSubmitting ||
               cycles.length === 0 ||
               goalsQuery.isLoading ||
               noRemainingWeight ||
@@ -626,7 +866,13 @@ export default function AssignGoalModal({
             className="btn btn-sm bg-primary text-white hover:bg-primary/90 border-0 rounded-xl px-5 gap-1.5 shadow-sm shadow-primary/20"
           >
             <Send className="size-3.5" />
-            <span>{createGoal.isPending ? "Assigning..." : "Assign goal"}</span>
+            <span>
+              {isSubmitting
+                ? "Assigning..."
+                : mode === "bulk"
+                  ? "Assign to all employees"
+                  : "Assign goal"}
+            </span>
           </button>
         </div>
       </form>

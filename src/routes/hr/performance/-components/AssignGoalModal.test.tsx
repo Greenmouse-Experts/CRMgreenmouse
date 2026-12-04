@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import apiClient from "@/api/simpleApi";
-import AssignGoalModal from "./AssignGoalModal";
+import AssignGoalModal, { type AssignmentMode } from "./AssignGoalModal";
 import type { PerformanceCycle } from "@/api/performanceApi";
 
 vi.mock("@/store/authStore", () => ({
@@ -57,7 +57,10 @@ const employees = [
   { id: "emp-2", name: "Grace Hopper" },
 ];
 
-const renderModal = (onClose = vi.fn()) => {
+const renderModal = (
+  onClose = vi.fn(),
+  initialMode: AssignmentMode = "single",
+) => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -72,6 +75,7 @@ const renderModal = (onClose = vi.fn()) => {
         cycles={cycles}
         cycle={cycles[0]}
         employees={employees}
+        initialMode={initialMode}
       />
     </QueryClientProvider>,
   );
@@ -214,6 +218,102 @@ describe("AssignGoalModal", () => {
         expect.any(Object),
       );
     });
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("supports bulk mode, validates roster headroom, and submits POST /performance/cycles/:cycleId/goals/bulk without employeeId", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url === "/performance/cycles/cyc-1/goals") {
+        return {
+          data: [
+            {
+              goal: {
+                id: "g-1",
+                cycleId: "cyc-1",
+                employeeId: "emp-1",
+                title: "Pipeline Growth",
+                category: "Business",
+                weight: 40,
+              },
+            },
+            {
+              goal: {
+                id: "g-2",
+                cycleId: "cyc-1",
+                employeeId: "emp-2",
+                title: "Uptime SLA",
+                category: "Process",
+                weight: 80,
+              },
+            },
+          ],
+        };
+      }
+      return { data: [] };
+    });
+
+    vi.mocked(apiClient.post).mockResolvedValueOnce({
+      data: { data: { createdCount: 2 } },
+    });
+
+    const onClose = vi.fn();
+    renderModal(onClose, "bulk");
+
+    expect(await screen.findByText("Peak Allocated: 80%")).toBeTruthy();
+    expect(screen.getByText("Max Shared Weight: 20%")).toBeTruthy();
+    expect(screen.getByText("Every employee in cycle roster")).toBeTruthy();
+
+    const weightInput = screen.getByLabelText(
+      /Weight \(%\)/i,
+    ) as HTMLInputElement;
+    expect(weightInput.max).toBe("20");
+    expect(weightInput.value).toBe("20");
+
+    // Exceeding 20% highlights Grace Hopper (80%) as conflicting member and disables submit
+    fireEvent.change(weightInput, { target: { value: "25" } });
+    expect(
+      screen.getByText(/Exceeds remaining 20% \(total would be 105%\)/i),
+    ).toBeTruthy();
+    expect(screen.getByText("Grace Hopper:")).toBeTruthy();
+
+    const submitBtn = screen.getByRole("button", {
+      name: /Assign to all employees/i,
+    }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+
+    // Adjust to valid shared weight 20% and submit
+    fireEvent.change(weightInput, { target: { value: "20" } });
+    fireEvent.change(
+      screen.getByPlaceholderText(/Grow Q4 revenue to 180000000/i),
+      { target: { value: "Security Compliance Training" } },
+    );
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. 100 or 95/i), {
+      target: { value: "100" },
+    });
+
+    expect(submitBtn.disabled).toBe(false);
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith(
+        "/performance/cycles/cyc-1/goals/bulk",
+        expect.objectContaining({
+          title: "Security Compliance Training",
+          targetValue: 100,
+          weight: 20,
+        }),
+        expect.any(Object),
+      );
+    });
+
+    const bulkBody = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(bulkBody.employeeId).toBeUndefined();
 
     await waitFor(() => {
       expect(onClose).toHaveBeenCalledTimes(1);

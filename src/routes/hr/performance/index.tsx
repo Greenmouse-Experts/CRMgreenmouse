@@ -7,7 +7,9 @@ import CycleSelectorSection from "./-components/CycleSelectorSection";
 import ReviewCycleStepper from "./-components/ReviewCycleStepper";
 import TeamGoalsSection from "./-components/TeamGoalsSection";
 import AppraisalsTable from "./-components/AppraisalsTable";
-import AssignGoalModal from "./-components/AssignGoalModal";
+import AssignGoalModal, {
+  type AssignmentMode,
+} from "./-components/AssignGoalModal";
 import CreateCycleModal from "./-components/CreateCycleModal";
 import EditGoalWeightModal from "./-components/EditGoalWeightModal";
 import HrAppraisalModal from "./-components/HrAppraisalModal";
@@ -17,7 +19,7 @@ import {
   type AppraisalRecord,
   type TeamGoal,
 } from "./-components/types";
-import { CalendarPlus, Target } from "lucide-react";
+import { CalendarPlus, Target, Users } from "lucide-react";
 import { toast } from "sonner";
 import {
   useAdvancePerformanceCycle,
@@ -53,6 +55,8 @@ function resolveStepIndex(cycleStage?: string): number {
 
 function RouteComponent() {
   const [isAssignGoalOpen, setIsAssignGoalOpen] = useState(false);
+  const [assignGoalMode, setAssignGoalMode] =
+    useState<AssignmentMode>("single");
   const [isCreateCycleOpen, setIsCreateCycleOpen] = useState(false);
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
   const [selectedAppraisalId, setSelectedAppraisalId] = useState<string | null>(
@@ -61,6 +65,11 @@ function RouteComponent() {
   const [editingWeightGoalId, setEditingWeightGoalId] = useState<string | null>(
     null,
   );
+
+  const openAssignGoal = (mode: AssignmentMode) => {
+    setAssignGoalMode(mode);
+    setIsAssignGoalOpen(true);
+  };
 
   const cyclesQuery = usePerformanceCycles();
   const appraisalsQuery = usePerformanceAppraisals();
@@ -183,7 +192,16 @@ function RouteComponent() {
 
         <button
           type="button"
-          onClick={() => setIsAssignGoalOpen(true)}
+          onClick={() => openAssignGoal("bulk")}
+          className="btn btn-sm btn-outline border-base-300 rounded-xl px-3.5 font-medium gap-1.5"
+        >
+          <Users className="size-4" />
+          <span>Bulk assign</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openAssignGoal("single")}
           className="btn btn-sm bg-primary text-primary-content hover:bg-primary/90 border-0 rounded-xl px-4 font-medium gap-1.5 shadow-sm shadow-primary/20"
         >
           <Target className="size-4" />
@@ -280,6 +298,7 @@ function RouteComponent() {
         employees={employeeOptions}
         isLoadingEmployees={employeesQuery.isLoading}
         onOpenCreateCycle={() => setIsCreateCycleOpen(true)}
+        initialMode={assignGoalMode}
       />
 
       <EditGoalWeightModal

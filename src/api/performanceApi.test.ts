@@ -8,6 +8,7 @@ import {
   toUiAppraisal,
   toUiCycle,
   toUiGoal,
+  useBulkCreatePerformanceGoal,
   useCalibrateAppraisal,
   useCalibrationHistory,
   useCreatePerformanceGoal,
@@ -375,6 +376,44 @@ describe("performanceApi", () => {
       { headers: { Authorization: "Bearer test-token-123" } },
     );
     expect(created).toEqual({ id: "goal-new", title: "Close 10 Deals" });
+  });
+
+  it("bulk assigns a shared goal via POST /performance/cycles/:cycleId/goals/bulk", async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({
+      data: { data: { createdCount: 5, cycleId: "cycle-1" } },
+    } as any);
+
+    const { result } = renderHook(() => useBulkCreatePerformanceGoal(), {
+      wrapper: createWrapper(),
+    });
+
+    const created = await result.current.mutateAsync({
+      cycleId: "cycle-1",
+      title: "Company-wide CSAT Target",
+      category: "Customer",
+      measure: "CSAT",
+      targetValue: 95,
+      weight: 20,
+      startDate: "2026-12-01",
+      dueDate: "2026-12-31",
+      description: "Achieve 95% customer satisfaction",
+    });
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/performance/cycles/cycle-1/goals/bulk",
+      {
+        title: "Company-wide CSAT Target",
+        category: "Customer",
+        measure: "CSAT",
+        targetValue: 95,
+        weight: 20,
+        startDate: "2026-12-01",
+        dueDate: "2026-12-31",
+        description: "Achieve 95% customer satisfaction",
+      },
+      { headers: { Authorization: "Bearer test-token-123" } },
+    );
+    expect(created).toEqual({ createdCount: 5, cycleId: "cycle-1" });
   });
 
   it("updates a goal weight via PATCH /performance/goals/:goalId/weight", async () => {

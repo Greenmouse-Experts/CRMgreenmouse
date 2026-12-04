@@ -58,6 +58,17 @@ export interface PerformanceAppraisal {
   [key: string]: any;
 }
 
+export interface CreateGoalFieldsPayload {
+  title: string;
+  category: string;
+  measure?: string;
+  targetValue?: number;
+  weight?: number;
+  startDate?: string;
+  dueDate?: string;
+  description?: string;
+}
+
 const queryRoot = ["performance"] as const;
 
 const unwrapList = <T>(data: any, keys: string[]): T[] => {
@@ -344,20 +355,32 @@ export const useCreatePerformanceGoal = () => {
     mutationFn: async ({
       cycleId,
       ...payload
-    }: {
+    }: CreateGoalFieldsPayload & {
       cycleId: string;
       employeeId: string;
-      title: string;
-      category: string;
-      measure?: string;
-      targetValue?: number;
-      weight?: number;
-      startDate?: string;
-      dueDate?: string;
-      description?: string;
     }) => {
       const { data } = await apiClient.post<any>(
         `/performance/cycles/${cycleId}/goals`,
+        payload,
+        authConfig(),
+      );
+      return unwrapOne<any>(data);
+    },
+    onSuccess: invalidate,
+  });
+};
+
+export const useBulkCreatePerformanceGoal = () => {
+  const invalidate = useInvalidatePerformance();
+  return useMutation({
+    mutationFn: async ({
+      cycleId,
+      ...payload
+    }: CreateGoalFieldsPayload & {
+      cycleId: string;
+    }) => {
+      const { data } = await apiClient.post<any>(
+        `/performance/cycles/${cycleId}/goals/bulk`,
         payload,
         authConfig(),
       );
